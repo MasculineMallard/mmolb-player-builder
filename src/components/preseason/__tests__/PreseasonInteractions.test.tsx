@@ -167,8 +167,8 @@ describe("preseason controls", () => {
     render(<PreseasonGlossaryButton dataWindow="regular" />);
     fireEvent.click(screen.getByRole("button", { name: "How It Works" }));
 
-    expect(screen.getByText(/Regular Season uses higher minimums of/).textContent).toContain("25 IP");
-    expect(screen.getByText(/Regular Season uses higher minimums of/).textContent).toContain("100 PA");
+    expect(screen.getByText(/Season 16 Regular Season uses higher minimums of/).textContent).toContain("25 IP");
+    expect(screen.getByText(/Season 16 Regular Season uses higher minimums of/).textContent).toContain("100 PA");
     expect(screen.getByText((_content, element) => element?.textContent === "Below 100 PA stays out of the default order.")).toBeTruthy();
   });
 });

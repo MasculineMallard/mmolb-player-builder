@@ -59,6 +59,7 @@ describe("GET /api/teams/[id]/preseason", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("X-MMOLB-Season-Status")).toBe("Offseason");
+    expect(response.headers.get("X-MMOLB-Season-Number")).toBe("16");
     expect(response.headers.get("X-Plotter-Window")).toBe("offseason");
     expect(body).toHaveLength(1);
     expect(body[0]).toMatchObject({
@@ -178,6 +179,7 @@ describe("GET /api/teams/[id]/preseason", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("X-Plotter-Window")).toBe("regular");
     expect(response.headers.get("X-Plotter-Season-Status")).toBe("Regular Season");
+    expect(response.headers.get("X-MMOLB-Season-Number")).toBe("16");
     expect(body[0].sampleSize.PA).toBe(125);
   });
 

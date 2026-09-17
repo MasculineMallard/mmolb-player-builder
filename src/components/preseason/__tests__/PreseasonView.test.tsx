@@ -127,7 +127,7 @@ describe("PreseasonView tabs", () => {
     const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => Promise.resolve({
       ok: true,
       json: async () => String(input).includes("window=regular") ? regularPlayers : offseasonPlayers,
-      headers: { get: () => "Offseason" },
+      headers: { get: (name: string) => name === "X-MMOLB-Season-Number" ? "16" : "Offseason" },
     }));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -140,13 +140,13 @@ describe("PreseasonView tabs", () => {
     expect(plotterRequests()[0]).toContain("window=offseason");
 
     fireEvent.click(screen.getByRole("tab", { name: /Batting Order/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Current Season" }));
+    fireEvent.click(screen.getByRole("button", { name: "Current Season · S16" }));
 
     await waitFor(() => expect(plotterRequests()).toHaveLength(2));
     await waitFor(() => expect(screen.getByRole("tab", { name: /Batting Order/ }).getAttribute("aria-selected")).toBe("true"));
     expect(plotterRequests()[1]).toContain("window=regular");
-    expect(screen.getByText(/Regular Season uses higher minimums of/).textContent).toContain("25 IP");
-    expect(screen.getByText(/Regular Season uses higher minimums of/).textContent).toContain("100 PA");
+    expect(screen.getByText(/Season 16 Regular Season uses higher minimums of/).textContent).toContain("25 IP");
+    expect(screen.getByText(/Season 16 Regular Season uses higher minimums of/).textContent).toContain("100 PA");
   });
 
   it("supports arrow navigation and preserves a forced starter across tabs", async () => {

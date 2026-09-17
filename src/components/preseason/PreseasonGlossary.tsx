@@ -1,15 +1,22 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CURRENT_SEASON_NUMBER } from "@/lib/constants";
 import type { PlotterDataWindow } from "@/lib/preseason-data";
 import { samplePolicyForWindow } from "@/lib/preseason-recommend";
 
-export function PreseasonGlossaryButton({ dataWindow = "offseason" }: { dataWindow?: PlotterDataWindow }) {
+export function PreseasonGlossaryButton({
+  dataWindow = "offseason",
+  seasonNumber = CURRENT_SEASON_NUMBER,
+}: {
+  dataWindow?: PlotterDataWindow;
+  seasonNumber?: number;
+}) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const samplePolicy = samplePolicyForWindow(dataWindow);
-  const windowLabel = dataWindow === "regular" ? "Current Season" : "Offseason";
+  const windowLabel = dataWindow === "regular" ? `Season ${seasonNumber} Regular Season` : "Offseason";
   const recordStatus = dataWindow === "regular" ? "Regular Season" : "Offseason";
 
   useEffect(() => {
@@ -95,13 +102,13 @@ export function PreseasonGlossaryButton({ dataWindow = "offseason" }: { dataWind
                   <h3 className="font-bold text-foreground">Data Window</h3>
                 </div>
                 <ul className="list-disc space-y-1.5 pl-5">
-                  <li>The toggle chooses <strong className="text-foreground">Offseason</strong> exhibition data or <strong className="text-foreground">Current Season</strong> regular-season data.</li>
+                  <li>The toggle chooses <strong className="text-foreground">Offseason</strong> exhibition data or <strong className="text-foreground">Season {seasonNumber}</strong> regular-season data.</li>
                   <li>The selected view uses the <strong className="text-foreground">first record</strong> matching both the live SeasonID and <strong className="text-foreground">{recordStatus}</strong> status.</li>
                   <li>Missing counters in a matching record count as zero. No matching record means no sample.</li>
                   <li><strong className="text-foreground">Renames keep their stats.</strong> After a recompose during this Offseason, only the current build&apos;s verified Offseason stats count. The Plotter falls back to attributes if it can&apos;t separate those games from the old build&apos;s.</li>
                 </ul>
                 {dataWindow === "regular" && (
-                  <div className="mt-3 rounded-md bg-primary/10 px-3 py-2 text-xs text-primary">Regular Season uses higher minimums of <strong>25 IP</strong> and <strong>100 PA</strong> because more data is available.</div>
+                  <div className="mt-3 rounded-md bg-primary/10 px-3 py-2 text-xs text-primary">Season {seasonNumber} Regular Season uses higher minimums of <strong>25 IP</strong> and <strong>100 PA</strong> because more data is available.</div>
                 )}
               </section>
 
