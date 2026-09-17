@@ -1,17 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  LOW_SAMPLE_OUTS,
-  LOW_SAMPLE_PA,
-  MIN_OUTS_STAFF,
-  MIN_PA_LINEUP,
-} from "@/lib/constants";
+import type { PlotterDataWindow } from "@/lib/preseason-data";
+import { samplePolicyForWindow } from "@/lib/preseason-recommend";
 
-export function PreseasonGlossaryButton() {
+export function PreseasonGlossaryButton({ dataWindow = "offseason" }: { dataWindow?: PlotterDataWindow }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const samplePolicy = samplePolicyForWindow(dataWindow);
+  const windowLabel = dataWindow === "regular" ? "Current Season" : "Offseason";
+  const recordStatus = dataWindow === "regular" ? "Regular Season" : "Offseason";
 
   useEffect(() => {
     if (!open) return;
@@ -77,7 +76,7 @@ export function PreseasonGlossaryButton() {
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-card px-4 py-3">
               <div>
                 <h2 id="preseason-methodology-title" className="font-bold text-foreground">How the Plotter Works</h2>
-                <p className="text-xs text-muted-foreground">Inputs, formulas, roster rules, and overrides</p>
+                <p className="text-xs text-muted-foreground">{windowLabel} inputs, formulas, roster rules, and overrides</p>
               </div>
               <button
                 type="button"
@@ -96,10 +95,14 @@ export function PreseasonGlossaryButton() {
                   <h3 className="font-bold text-foreground">Data Window</h3>
                 </div>
                 <ul className="list-disc space-y-1.5 pl-5">
-                  <li>Uses the <strong className="text-foreground">first record</strong> matching both the live SeasonID and <strong className="text-foreground">Offseason</strong> status.</li>
+                  <li>The toggle chooses <strong className="text-foreground">Offseason</strong> exhibition data or <strong className="text-foreground">Current Season</strong> regular-season data.</li>
+                  <li>The selected view uses the <strong className="text-foreground">first record</strong> matching both the live SeasonID and <strong className="text-foreground">{recordStatus}</strong> status.</li>
                   <li>Missing counters in a matching record count as zero. No matching record means no sample.</li>
                   <li><strong className="text-foreground">Renames keep their stats.</strong> After a recompose during this Offseason, only the current build&apos;s verified Offseason stats count. The Plotter falls back to attributes if it can&apos;t separate those games from the old build&apos;s.</li>
                 </ul>
+                {dataWindow === "regular" && (
+                  <div className="mt-3 rounded-md bg-primary/10 px-3 py-2 text-xs text-primary">Regular Season uses higher minimums of <strong>25 IP</strong> and <strong>100 PA</strong> because more data is available.</div>
+                )}
               </section>
 
               <section className="rounded-lg border border-border bg-background/45 p-4">
@@ -108,7 +111,7 @@ export function PreseasonGlossaryButton() {
                   <h3 className="font-bold text-foreground">Pitching Staff</h3>
                 </div>
                 <ul className="list-disc space-y-1.5 pl-5">
-                  <li><strong className="text-foreground">Scoring floor:</strong> {MIN_OUTS_STAFF / 3} IP. Pitchers below the floor are not assigned a pitching score.</li>
+                  <li><strong className="text-foreground">Scoring floor:</strong> {samplePolicy.minOutsStaff / 3} IP. Pitchers below the floor are not assigned a pitching score.</li>
                   <li>
                     <strong className="text-foreground">Pitching score:</strong>
                     <span className="mt-1 block rounded-md bg-background/70 px-2.5 py-2 font-mono text-[11px] text-primary">Score = (WHIP rank × 0.50) + (ERA rank × 0.25) + (K/9 rank × 0.25)</span>
@@ -118,7 +121,11 @@ export function PreseasonGlossaryButton() {
                   <li><strong className="text-foreground">Staff shape:</strong> 5 SP, 3 RP, and 1 closer when nine arms are available. Below-floor arms can fill vacancies by attribute score.</li>
                   <li><strong className="text-foreground">Overrides:</strong> “Force as SP” can lock up to five starters, even below the floor. The closer selection skips forced starters.</li>
                 </ul>
-                <div className="mt-3 rounded-md bg-yellow-500/10 px-3 py-2 text-xs text-yellow-500">Below {LOW_SAMPLE_OUTS / 3} IP is marked <strong>low sample</strong>.</div>
+                <div className="mt-3 rounded-md bg-yellow-500/10 px-3 py-2 text-xs text-yellow-500">
+                  {dataWindow === "regular"
+                    ? <>Below 25 IP uses <strong>attribute fallback</strong>; any pitcher can still be forced into an SP slot.</>
+                    : <>Below {samplePolicy.lowSampleOuts / 3} IP is marked <strong>low sample</strong>.</>}
+                </div>
               </section>
 
               <section className="rounded-lg border border-border bg-background/45 p-4">
@@ -132,12 +139,16 @@ export function PreseasonGlossaryButton() {
                   <div className="rounded-md bg-secondary p-2"><strong className="block text-primary">5–9</strong> best OPS</div>
                 </div>
                 <ul className="list-disc space-y-1.5 pl-5">
-                  <li>Batters need <strong className="text-foreground">{MIN_PA_LINEUP} PA</strong>. Each selected batter is removed before the next slot; attributes and player ID break ties.</li>
+                  <li>Batters need <strong className="text-foreground">{samplePolicy.minPaLineup} PA</strong>. Each selected batter is removed before the next slot; attributes and player ID break ties.</li>
                   <li>Every row shows SO%. The menu can also re-sort the view by OBP, OPS, SLG, or lowest SO%.</li>
                   <li>Alternate sorts <strong className="text-foreground">do not replace</strong> the default nine used by Position Fit.</li>
                   <li><strong className="text-foreground">Bars and yellow glow:</strong> OPS bars reach full width at 1.000 while the real value remains visible. The row glows yellow at OPS &gt; 1.000, OBP ≥ .400, SLG ≥ .600, or SO% ≤ 10.0%.</li>
                 </ul>
-                <div className="mt-3 rounded-md bg-yellow-500/10 px-3 py-2 text-xs text-yellow-500">Below {LOW_SAMPLE_PA} PA is marked <strong>low sample</strong>.</div>
+                <div className="mt-3 rounded-md bg-yellow-500/10 px-3 py-2 text-xs text-yellow-500">
+                  {dataWindow === "regular"
+                    ? <>Below <strong>100 PA</strong> stays out of the default order.</>
+                    : <>Below {samplePolicy.lowSamplePa} PA is marked <strong>low sample</strong>.</>}
+                </div>
               </section>
 
               <section className="rounded-lg border border-primary/25 bg-primary/5 p-4">

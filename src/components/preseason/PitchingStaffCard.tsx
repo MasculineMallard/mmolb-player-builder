@@ -2,11 +2,17 @@
 
 import { useMemo, useState } from "react";
 import type { PreseasonPlayerData } from "@/lib/preseason-data";
-import { recommendPitchingStaff, type PitchingStaffEntry } from "@/lib/preseason-recommend";
+import {
+  OFFSEASON_SAMPLE_POLICY,
+  recommendPitchingStaff,
+  type PitchingStaffEntry,
+  type PlotterSamplePolicy,
+} from "@/lib/preseason-recommend";
 
 export interface PitchingStaffCardProps {
   pitchers: PreseasonPlayerData[];
   defaultCloserRank?: number;
+  samplePolicy?: PlotterSamplePolicy;
 }
 
 function formatRate(value: number | null | undefined, digits = 2): string {
@@ -22,10 +28,12 @@ function PitcherTile({
   entry,
   onToggleStarter,
   forceDisabled,
+  minimumInnings,
 }: {
   entry: PitchingStaffEntry;
   onToggleStarter: (playerId: string) => void;
   forceDisabled: boolean;
+  minimumInnings: number;
 }) {
   const stats = entry.player.preseasonPitching;
   return (
@@ -55,7 +63,7 @@ function PitcherTile({
             ? "Low sample · results still volatile"
             : entry.player.recomped
               ? "Recomposed · old stats hidden · attribute fallback"
-              : "Below 3 IP · attribute fallback"}
+              : `Below ${minimumInnings} IP · attribute fallback`}
         </div>
       )}
       {entry.role !== "Closer" && (
@@ -73,13 +81,18 @@ function PitcherTile({
   );
 }
 
-export function PitchingStaffCard({ pitchers, defaultCloserRank = 4 }: PitchingStaffCardProps) {
+export function PitchingStaffCard({
+  pitchers,
+  defaultCloserRank = 4,
+  samplePolicy = OFFSEASON_SAMPLE_POLICY,
+}: PitchingStaffCardProps) {
   const [closerRank, setCloserRank] = useState(defaultCloserRank);
   const [forcedStarterIds, setForcedStarterIds] = useState<Set<string>>(() => new Set());
   const recommendation = useMemo(
-    () => recommendPitchingStaff(pitchers, closerRank, forcedStarterIds),
-    [pitchers, closerRank, forcedStarterIds],
+    () => recommendPitchingStaff(pitchers, closerRank, forcedStarterIds, samplePolicy),
+    [pitchers, closerRank, forcedStarterIds, samplePolicy],
   );
+  const minimumInnings = samplePolicy.minOutsStaff / 3;
   const starters = recommendation.entries.filter((entry) => entry.role === "Starter");
   const closer = recommendation.entries.find((entry) => entry.role === "Closer");
   const relievers = recommendation.entries.filter((entry) => entry.role === "Reliever");
@@ -117,7 +130,7 @@ export function PitchingStaffCard({ pitchers, defaultCloserRank = 4 }: PitchingS
           <h3 className="text-sm font-bold uppercase tracking-wide text-foreground">Starting rotation</h3>
           <span className="rounded-full bg-secondary px-2 py-1 text-xs font-semibold text-muted-foreground">{starters.length}/5 SP</span>
         </div>
-        <p className="mb-2 text-xs text-muted-foreground">Click “Force as SP” on any arm—including a pitcher below 3 IP—to lock them into the rotation.</p>
+        <p className="mb-2 text-xs text-muted-foreground">Click “Force as SP” on any arm—including a pitcher below {minimumInnings} IP—to lock them into the rotation.</p>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
           {starters.map((entry) => (
             <PitcherTile
@@ -125,6 +138,7 @@ export function PitchingStaffCard({ pitchers, defaultCloserRank = 4 }: PitchingS
               entry={entry}
               onToggleStarter={toggleForcedStarter}
               forceDisabled={forceDisabled}
+              minimumInnings={minimumInnings}
             />
           ))}
         </div>
@@ -175,6 +189,7 @@ export function PitchingStaffCard({ pitchers, defaultCloserRank = 4 }: PitchingS
               entry={entry}
               onToggleStarter={toggleForcedStarter}
               forceDisabled={forceDisabled}
+              minimumInnings={minimumInnings}
             />
           ))}
           {Array.from({ length: Math.max(0, 3 - relievers.length) }, (_, index) => (
@@ -195,6 +210,7 @@ export function PitchingStaffCard({ pitchers, defaultCloserRank = 4 }: PitchingS
                 entry={entry}
                 onToggleStarter={toggleForcedStarter}
                 forceDisabled={forceDisabled}
+                minimumInnings={minimumInnings}
               />
             ))}
           </div>

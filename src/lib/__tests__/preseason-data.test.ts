@@ -5,6 +5,7 @@ import {
   buildPreseasonPlayerData,
   computePreseasonBatting,
   computePreseasonPitching,
+  extractPlotterStats,
   extractPreseasonStats,
 } from "@/lib/preseason-data";
 
@@ -53,6 +54,18 @@ describe("extractPreseasonStats", () => {
     expect(extractPreseasonStats([first, second], CURRENT_SEASON_ID, TEAM_ID)).toEqual({
       plate_appearances: 12,
     });
+  });
+});
+
+describe("extractPlotterStats", () => {
+  it("selects Offseason or Regular Season only within the live season ID", () => {
+    const pastRegular = record("Regular Season", "past", { [TEAM_ID]: { plate_appearances: 90 } }, "past-regular");
+    const currentOffseason = record("Offseason", CURRENT_SEASON_ID, { [TEAM_ID]: { plate_appearances: 12 } }, "current-offseason");
+    const currentRegular = record("Regular Season", CURRENT_SEASON_ID, { [TEAM_ID]: { plate_appearances: 120 } }, "current-regular");
+    const records = [pastRegular, currentOffseason, currentRegular];
+
+    expect(extractPlotterStats(records, CURRENT_SEASON_ID, "offseason", TEAM_ID)).toEqual({ plate_appearances: 12 });
+    expect(extractPlotterStats(records, CURRENT_SEASON_ID, "regular", TEAM_ID)).toEqual({ plate_appearances: 120 });
   });
 });
 

@@ -138,7 +138,7 @@ function filterPreRecompRecords(
  * Derives the current season number from playerrecord data (matching the
  * live SeasonID) so this doesn't break on season rollover.
  */
-function wasRecompedThisSeason(
+export function wasRecompedThisSeason(
   raw: MmolbApiPlayer,
   playerRecords?: MmolbApiPlayerRecord[],
   currentSeasonId?: string,

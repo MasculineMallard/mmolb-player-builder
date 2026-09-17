@@ -13,8 +13,35 @@ import {
   LOW_SAMPLE_PA,
   MIN_OUTS_STAFF,
   MIN_PA_LINEUP,
+  REGULAR_MIN_OUTS_STAFF,
+  REGULAR_MIN_PA_LINEUP,
 } from "./constants";
-import type { PreseasonPlayerData } from "./preseason-data";
+import type { PlotterDataWindow, PreseasonPlayerData } from "./preseason-data";
+
+export interface PlotterSamplePolicy {
+  minPaLineup: number;
+  lowSamplePa: number;
+  minOutsStaff: number;
+  lowSampleOuts: number;
+}
+
+export const OFFSEASON_SAMPLE_POLICY: PlotterSamplePolicy = Object.freeze({
+  minPaLineup: MIN_PA_LINEUP,
+  lowSamplePa: LOW_SAMPLE_PA,
+  minOutsStaff: MIN_OUTS_STAFF,
+  lowSampleOuts: LOW_SAMPLE_OUTS,
+});
+
+export const REGULAR_SEASON_SAMPLE_POLICY: PlotterSamplePolicy = Object.freeze({
+  minPaLineup: REGULAR_MIN_PA_LINEUP,
+  lowSamplePa: REGULAR_MIN_PA_LINEUP,
+  minOutsStaff: REGULAR_MIN_OUTS_STAFF,
+  lowSampleOuts: REGULAR_MIN_OUTS_STAFF,
+});
+
+export function samplePolicyForWindow(dataWindow: PlotterDataWindow): PlotterSamplePolicy {
+  return dataWindow === "regular" ? REGULAR_SEASON_SAMPLE_POLICY : OFFSEASON_SAMPLE_POLICY;
+}
 
 export type PitchingRole = "Starter" | "Closer" | "Reliever" | "Depth";
 
@@ -160,10 +187,11 @@ export function recommendPitchingStaff(
   pitchers: PreseasonPlayerData[],
   closerRank = 4,
   forcedStarterIds: ReadonlySet<string> = new Set(),
+  samplePolicy: PlotterSamplePolicy = OFFSEASON_SAMPLE_POLICY,
 ): PitchingStaffRec {
   const pitcherRows = pitchers.filter((player) => getPlayerRole(player.position) === "pitcher");
   const qualifying = pitcherRows.filter(
-    (player) => player.preseasonPitching != null && player.sampleSize.outs >= MIN_OUTS_STAFF,
+    (player) => player.preseasonPitching != null && player.sampleSize.outs >= samplePolicy.minOutsStaff,
   );
   const eraRanks = rankMetric(qualifying, (player) => player.preseasonPitching?.ERA ?? null, "lower");
   const whipRanks = rankMetric(qualifying, (player) => player.preseasonPitching?.WHIP ?? null, "lower");
@@ -189,7 +217,7 @@ export function recommendPitchingStaff(
       scoreBreakdown,
       attributeScore,
       roleEligible: true,
-      lowSample: player.sampleSize.outs < LOW_SAMPLE_OUTS,
+      lowSample: player.sampleSize.outs < samplePolicy.lowSampleOuts,
       forcedStarter: false,
     };
   }).sort((a, b) =>
@@ -300,10 +328,11 @@ function sortBatters(
 export function recommendBattingOrder(
   batters: PreseasonPlayerData[],
   mode: BattingOrderMode = "recommended",
+  samplePolicy: PlotterSamplePolicy = OFFSEASON_SAMPLE_POLICY,
 ): BattingOrderRec {
   const batterRows = batters.filter((player) => getPlayerRole(player.position) === "batter");
   const qualified = batterRows.filter(
-    (player) => player.preseasonBatting != null && player.sampleSize.PA >= MIN_PA_LINEUP,
+    (player) => player.preseasonBatting != null && player.sampleSize.PA >= samplePolicy.minPaLineup,
   );
   const remaining = [...qualified];
   const lineup: BattingOrderEntry[] = [];
@@ -321,7 +350,7 @@ export function recommendBattingOrder(
       slot: lineup.length + 1,
       driver,
       value,
-      lowSample: player.sampleSize.PA < LOW_SAMPLE_PA,
+      lowSample: player.sampleSize.PA < samplePolicy.lowSamplePa,
       fallback: value == null,
     });
   }

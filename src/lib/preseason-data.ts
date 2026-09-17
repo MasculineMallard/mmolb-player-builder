@@ -1,5 +1,5 @@
-import { PRESEASON_STATUS, PITCHER_POSITIONS } from "./constants";
-import { buildBaseStatMap, isRecomposeEntry, transformEquipment } from "./mmolb-transform";
+import { PRESEASON_STATUS, PITCHER_POSITIONS, REGULAR_SEASON_STATUS } from "./constants";
+import { buildBaseStatMap, isRecomposeEntry, transformEquipment, wasRecompedThisSeason } from "./mmolb-transform";
 import type { MmolbApiFeed, MmolbApiPlayer, MmolbApiPlayerRecord } from "./mmolb-api";
 import type { PlayerData, RosterPlayer } from "./types";
 
@@ -41,7 +41,7 @@ export interface PreseasonSampleSize {
   outs: number;
 }
 
-/** Pinned P1 -> P2 data contract. Game stats are Offseason-only. */
+/** Pinned P1 -> P2 data contract. Game stats come from the selected Plotter window. */
 export interface PreseasonPlayerData extends PlayerData {
   isBench: boolean;
   preseasonBatting: PreseasonBattingStats | null;
@@ -53,10 +53,44 @@ export interface PreseasonPlayerData extends PlayerData {
 
 type RawStats = Record<string, number>;
 
-function findOffseasonRecord(records: MmolbApiPlayerRecord[], seasonId: string) {
+export type PlotterDataWindow = "offseason" | "regular";
+
+export const PLOTTER_WINDOW_STATUS: Readonly<Record<PlotterDataWindow, string>> = Object.freeze({
+  offseason: PRESEASON_STATUS,
+  regular: REGULAR_SEASON_STATUS,
+});
+
+export function isPlotterDataWindow(value: string): value is PlotterDataWindow {
+  return value === "offseason" || value === "regular";
+}
+
+function findWindowRecord(records: MmolbApiPlayerRecord[], seasonId: string, dataWindow: PlotterDataWindow) {
   return records.find((record) =>
-    record.SeasonStatus === PRESEASON_STATUS && record.SeasonID === seasonId,
+    record.SeasonStatus === PLOTTER_WINDOW_STATUS[dataWindow] && record.SeasonID === seasonId,
   );
+}
+
+/** Select exactly the first entry matching both the requested window and live season ID. */
+export function extractPlotterStats(
+  records: MmolbApiPlayerRecord[],
+  currentSeasonId: string,
+  dataWindow: PlotterDataWindow,
+): Record<string, RawStats> | null;
+export function extractPlotterStats(
+  records: MmolbApiPlayerRecord[],
+  currentSeasonId: string,
+  dataWindow: PlotterDataWindow,
+  teamId: string,
+): RawStats | null;
+export function extractPlotterStats(
+  records: MmolbApiPlayerRecord[],
+  currentSeasonId: string,
+  dataWindow: PlotterDataWindow,
+  teamId?: string,
+): Record<string, RawStats> | RawStats | null {
+  const match = findWindowRecord(records, currentSeasonId, dataWindow);
+  if (!match) return null;
+  return teamId == null ? match.Stats : match.Stats[teamId] ?? null;
 }
 
 /**
@@ -77,9 +111,9 @@ export function extractPreseasonStats(
   currentSeasonId: string,
   teamId?: string,
 ): Record<string, RawStats> | RawStats | null {
-  const match = findOffseasonRecord(records, currentSeasonId);
-  if (!match) return null;
-  return teamId == null ? match.Stats : match.Stats[teamId] ?? null;
+  return teamId == null
+    ? extractPlotterStats(records, currentSeasonId, "offseason")
+    : extractPlotterStats(records, currentSeasonId, "offseason", teamId);
 }
 
 function stat(stats: RawStats, key: string): number {
@@ -93,7 +127,7 @@ function recoverCurrentBuildStats(
   sampleKey: "outs" | "plate_appearances",
 ): RawStats | null {
   if (!liveStats || !offseasonStats || stat(liveStats, sampleKey) <= 0) return null;
-  // Both endpoints must agree that these counters fit inside this team's Offseason line.
+  // Both endpoints must agree that these counters fit inside this team's window line.
   // If one response lags or has a different window, keep the attribute fallback.
   return Object.entries(liveStats).every(([key, value]) =>
     Number.isSafeInteger(value) && value >= 0 && value <= stat(offseasonStats, key),
@@ -201,16 +235,49 @@ export function wasRecomposedThisOffseason(
   );
 }
 
+/**
+ * True when the selected window's record can hold a previous player's games.
+ * Offseason: see wasRecomposedThisOffseason. Regular Season: the between-season
+ * Offseason carries the previous season's number, so any recompose numbered this
+ * season came on or after opening day, and the Regular Season record (same player
+ * ID) still holds the old player's games. Feed proof first, then the builder's
+ * birth-field rule (born after the season started, with earlier-season records).
+ */
+export function wasRecomposedInWindow(
+  raw: MmolbApiPlayer | null,
+  records: MmolbApiPlayerRecord[],
+  currentSeasonId: string,
+  feed: MmolbApiFeed | null,
+  dataWindow: PlotterDataWindow,
+): boolean {
+  if (dataWindow === "offseason") return wasRecomposedThisOffseason(raw, records, currentSeasonId, feed);
+  const current = records.find((record) => record.SeasonID === currentSeasonId);
+  if (!current) return false;
+  const recomposeInFeed = (feed?.feed ?? []).some((entry) =>
+    isRecomposeEntry(entry) && entry.season === current.Season,
+  );
+  if (recomposeInFeed) return true;
+  return raw != null && wasRecompedThisSeason(raw, records, currentSeasonId);
+}
+
+/** The new build was born inside the window being plotted, so its live counters cover only that window. */
+function bornInWindow(raw: MmolbApiPlayer | null, season: number, dataWindow: PlotterDataWindow): boolean {
+  if (raw?.Birthseason !== season) return false;
+  return dataWindow === "offseason"
+    ? raw.Birthday === PRESEASON_STATUS
+    : typeof raw.Birthday === "number" && raw.Birthday > 1;
+}
+
 function playerRole(position: string | null): "batter" | "pitcher" {
   const basePosition = position?.replace(/\d+$/, "") ?? "";
   return PITCHER_POSITIONS.has(basePosition) ? "pitcher" : "batter";
 }
 
 /**
- * Combine roster identity, live base attributes, and the selected Offseason block.
+ * Combine roster identity, live base attributes, and the selected Plotter window block.
  * The live player counters reset on a recompose. Only use them when the new
- * build was born during this still-open Offseason, so they cannot include play
- * from another phase. Names are display-only for both sources.
+ * build was born during the window being plotted and that window is still open,
+ * so they cannot include play from another phase. Names are display-only for both sources.
  */
 export function buildPreseasonPlayerData(
   rosterPlayer: RosterPlayer,
@@ -221,19 +288,20 @@ export function buildPreseasonPlayerData(
   dataWarnings: string[] = [],
   feed: MmolbApiFeed | null = null,
   liveSeasonStatus?: string,
+  dataWindow: PlotterDataWindow = "offseason",
 ): PreseasonPlayerData {
   const position = raw?.Position ?? rosterPlayer.position ?? null;
   const role = playerRole(position);
   const recomposed = records != null &&
-    wasRecomposedThisOffseason(raw, records, currentSeasonId, feed);
-  const offseasonRecord = records && findOffseasonRecord(records, currentSeasonId);
-  const offseasonStats = offseasonRecord?.Stats[teamId] ?? null;
-  let selected = offseasonStats;
+    wasRecomposedInWindow(raw, records, currentSeasonId, feed, dataWindow);
+  const windowRecord = records && findWindowRecord(records, currentSeasonId, dataWindow);
+  const windowStats = windowRecord?.Stats[teamId] ?? null;
+  let selected = windowStats;
   if (recomposed) {
-    selected = liveSeasonStatus === PRESEASON_STATUS && offseasonRecord &&
-      raw?.Birthday === PRESEASON_STATUS && raw.Birthseason === offseasonRecord.Season &&
-      !records.some((record) => record.Season > offseasonRecord.Season)
-      ? recoverCurrentBuildStats(raw.Stats?.[teamId], offseasonStats, role === "pitcher" ? "outs" : "plate_appearances")
+    selected = liveSeasonStatus === PLOTTER_WINDOW_STATUS[dataWindow] && windowRecord &&
+      bornInWindow(raw, windowRecord.Season, dataWindow) &&
+      !records.some((record) => record.Season > windowRecord.Season)
+      ? recoverCurrentBuildStats(raw?.Stats?.[teamId], windowStats, role === "pitcher" ? "outs" : "plate_appearances")
       : null;
   }
   const preseasonBatting = role === "batter"

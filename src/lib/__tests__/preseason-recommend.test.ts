@@ -8,6 +8,7 @@ import type {
   PreseasonPlayerData,
 } from "@/lib/preseason-data";
 import {
+  REGULAR_SEASON_SAMPLE_POLICY,
   recommendBattingOrder,
   recommendPitchingStaff,
   recommendPositions,
@@ -209,6 +210,28 @@ describe("recommendPitchingStaff", () => {
     expect(result.entries[0].player.mmolbPlayerId).toBe("z-high");
     expect(result.entries.every((entry) => entry.score == null && entry.scoreBreakdown == null)).toBe(true);
   });
+
+  it("uses the exact 25 IP regular-season floor and still permits a forced fallback starter", () => {
+    const below = player("outs74", "SP", { outs: 74, stats: { velocity: 1000 } });
+    const atFloor = player("outs75", "SP", { outs: 75 });
+    const result = recommendPitchingStaff(
+      [below, atFloor],
+      1,
+      new Set(["outs74"]),
+      REGULAR_SEASON_SAMPLE_POLICY,
+    );
+
+    expect(result.entries.find((entry) => entry.player.mmolbPlayerId === "outs74")).toMatchObject({
+      score: null,
+      roleEligible: false,
+      role: "Starter",
+      forcedStarter: true,
+    });
+    expect(result.entries.find((entry) => entry.player.mmolbPlayerId === "outs75")).toMatchObject({
+      score: 50,
+      roleEligible: true,
+    });
+  });
 });
 
 describe("recommendBattingOrder", () => {
@@ -263,6 +286,17 @@ describe("recommendBattingOrder", () => {
     expect(recommendBattingOrder(batters, "OPS").lineup.map((entry) => entry.player.mmolbPlayerId)).toEqual(["b", "c", "a"]);
     expect(recommendBattingOrder(batters, "SLG").lineup.map((entry) => entry.player.mmolbPlayerId)).toEqual(["b", "c", "a"]);
     expect(recommendBattingOrder(batters, "SO%").lineup.map((entry) => entry.player.mmolbPlayerId)).toEqual(["b", "c", "a"]);
+  });
+
+  it("uses the exact 100 PA regular-season lineup floor", () => {
+    const result = recommendBattingOrder(
+      [player("pa99", "C", { PA: 99, OBP: 1 }), player("pa100", "C", { PA: 100, OBP: 0.5 })],
+      "recommended",
+      REGULAR_SEASON_SAMPLE_POLICY,
+    );
+
+    expect(result.lineup.map((entry) => entry.player.mmolbPlayerId)).toEqual(["pa100"]);
+    expect(result.unplaced.map((entry) => entry.mmolbPlayerId)).toContain("pa99");
   });
 });
 

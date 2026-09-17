@@ -1,18 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchPlayer, fetchPlayerFeed, fetchPlayerRecord, fetchState } from "@/lib/mmolb-api";
 import { getTeamRoster } from "@/lib/player-data";
-import { buildPreseasonPlayerData, type PreseasonPlayerData } from "@/lib/preseason-data";
+import {
+  buildPreseasonPlayerData,
+  isPlotterDataWindow,
+  PLOTTER_WINDOW_STATUS,
+  type PreseasonPlayerData,
+} from "@/lib/preseason-data";
 import { validateId } from "@/lib/validation";
 
 const FETCH_CONCURRENCY = 8;
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
   const invalid = validateId(id);
   if (invalid) return invalid;
+  const requestedWindow = request.nextUrl.searchParams.get("window") ?? "offseason";
+  if (!isPlotterDataWindow(requestedWindow)) {
+    return NextResponse.json(
+      { error: "Invalid Plotter window. Use offseason or regular." },
+      { status: 400 },
+    );
+  }
+  const dataWindow = requestedWindow;
 
   try {
     const [roster, state] = await Promise.all([getTeamRoster(id), fetchState()]);
@@ -30,7 +43,9 @@ export async function GET(
         const warnings: string[] = [];
 
         if (playerResult.status === "rejected") warnings.push("attributes unavailable");
-        if (recordResult.status === "rejected") warnings.push("Offseason record unavailable");
+        if (recordResult.status === "rejected") {
+          warnings.push(`${PLOTTER_WINDOW_STATUS[dataWindow]} record unavailable`);
+        }
 
         return buildPreseasonPlayerData(
           rosterPlayer,
@@ -41,6 +56,7 @@ export async function GET(
           warnings,
           feedResult.status === "fulfilled" ? feedResult.value ?? null : null,
           state.SeasonStatus,
+          dataWindow,
         );
       }));
       players.push(...loaded);
@@ -50,6 +66,8 @@ export async function GET(
       headers: {
         "Cache-Control": "no-cache",
         "X-MMOLB-Season-Status": state.SeasonStatus,
+        "X-Plotter-Window": dataWindow,
+        "X-Plotter-Season-Status": PLOTTER_WINDOW_STATUS[dataWindow],
       },
     });
   } catch (error) {
