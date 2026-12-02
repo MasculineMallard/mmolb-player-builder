@@ -77,6 +77,14 @@ describe("ArchetypeSelect restore on load", () => {
     // Nothing valid to restore: the parent is never handed Object or Function.prototype.toString.
     for (const [arg] of onChange.mock.calls) expect(arg === null || typeof arg === "object").toBe(true);
     expect(onChange).not.toHaveBeenCalledWith(Object);
+    expect(container.querySelector("select")!.value).toBe("");
+  });
+
+  it("treats a saved Object.prototype name (toString) as no pick and falls back to the last-used archetype", async () => {
+    seed("power_pitcher", { p1: "toString" });
+    const onChange = vi.fn();
+    render(<ArchetypeSelect playerType="pitcher" onArchetypeChange={onChange} />);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(archetypesData.power_pitcher));
   });
 
   it("leaves a custom build alone", async () => {
