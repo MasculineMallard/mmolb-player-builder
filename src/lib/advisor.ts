@@ -8,7 +8,7 @@
 import { calculateStatTargets } from "./optimizer";
 import type { Archetype } from "./types";
 import { S11 } from "./mechanics";
-import { STAT_TIERS, ROLE_STATS } from "./evaluator-data";
+import { getStatTiers, ROLE_STATS } from "./evaluator-data";
 import type { PlayerRole } from "./evaluator-types";
 
 export interface StatRecommendation {
@@ -190,8 +190,8 @@ export interface BoonScore {
 const TIER_WEIGHTS = { T1: 3.0, T2: 2.0, T3: 0.8, "off-role": 0.0 } as const;
 const PENALTY_OFF_ROLE_WEIGHT = 0.1;
 
-function getTier(stat: string, role: PlayerRole): "T1" | "T2" | "T3" | "off-role" {
-  const tiers = STAT_TIERS[role];
+function getTier(stat: string, role: PlayerRole, pitchCount = 0): "T1" | "T2" | "T3" | "off-role" {
+  const tiers = getStatTiers(role, pitchCount);
   if (tiers.T1.includes(stat)) return "T1";
   if (tiers.T2.includes(stat)) return "T2";
   if (tiers.T3.includes(stat)) return "T3";
@@ -207,6 +207,7 @@ export function scoreBoons(
   role: PlayerRole,
   takenBoons: string[],
   boonList: BoonData[],
+  pitchCount = 0,
 ): BoonScore[] {
   const taken = new Set(takenBoons.map(b => b.toLowerCase()));
   const roleStats = new Set(ROLE_STATS[role]);
@@ -228,8 +229,8 @@ export function scoreBoons(
     // Skip boons that boost stats outside this role entirely
     if (!roleStats.has(bonusStat)) continue;
 
-    const bonusTier = getTier(bonusStat, role);
-    const penaltyTier = penaltyStat ? getTier(penaltyStat, role) : "off-role";
+    const bonusTier = getTier(bonusStat, role, pitchCount);
+    const penaltyTier = penaltyStat ? getTier(penaltyStat, role, pitchCount) : "off-role";
 
     const baseBonus = playerStats[bonusStat] ?? 0;
     const basePenalty = penaltyStat ? (playerStats[penaltyStat] ?? 0) : 0;

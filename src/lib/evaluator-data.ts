@@ -16,12 +16,55 @@ import type { BoonEntry, BoonsMerged } from "./modifier-source";
 // Stat Tiers (S15 regression — which stats actually matter). Sourced from the
 // shared stat-tiers.json so the app, the Python CLI, and the attribute
 // percentile builder can never drift apart. See references/s15-tier-rationale.md.
+// S17: the JSON's `conditional` block moves Intuition to T2 for pitchers with
+// enough pitch types; getStatTiers applies it per player.
 // ---------------------------------------------------------------------------
 
-export const STAT_TIERS: Record<PlayerRole, { T1: string[]; T2: string[]; T3: string[] }> = {
-  batter: statTiers.batter,
-  pitcher: statTiers.pitcher,
+type TierName = "T1" | "T2" | "T3";
+type TierLists = { T1: string[]; T2: string[]; T3: string[] };
+interface ConditionalTier { minPitchTypes: number; atOrAbove: TierName; below: TierName }
+interface StatTiersFile {
+  version: string;
+  batter: TierLists;
+  pitcher: TierLists;
+  conditional?: Partial<Record<PlayerRole, Record<string, ConditionalTier>>>;
+}
+const tiersFile = statTiers as StatTiersFile;
+const TIER_NAMES: readonly TierName[] = ["T1", "T2", "T3"];
+
+/** Base tier lists, before any per-player conditional rule. Use getStatTiers to score a player. */
+export const STAT_TIERS: Record<PlayerRole, TierLists> = {
+  batter: tiersFile.batter,
+  pitcher: tiersFile.pitcher,
 };
+
+/** Stamp of the tier rules; caches built from tiers (e.g. the attribute-percentile table) carry it. */
+export const STAT_TIERS_VERSION: string = tiersFile.version;
+
+/** Pitch-type count at which Intuition moves from T3 to T2 for pitchers. */
+export const INTUITION_MIN_PITCH_TYPES: number = statTiers.conditional.pitcher.intuition.minPitchTypes;
+
+/** Number of distinct pitch types (case-insensitive). Missing list counts as 0. */
+export function pitchTypeCount(pitches?: { name: string }[] | null): number {
+  if (!pitches) return 0;
+  return new Set(pitches.map((p) => p.name.toLowerCase())).size;
+}
+
+/**
+ * Effective tier lists for one player: the base lists with every `conditional`
+ * rule for the role applied (stat moves to `atOrAbove` when pitchCount reaches
+ * `minPitchTypes`, else to `below`). Returns fresh arrays; STAT_TIERS is never mutated.
+ */
+export function getStatTiers(role: PlayerRole, pitchCount = 0): TierLists {
+  const base = STAT_TIERS[role];
+  const tiers: TierLists = { T1: [...base.T1], T2: [...base.T2], T3: [...base.T3] };
+  const rules = tiersFile.conditional?.[role] ?? {};
+  for (const [stat, rule] of Object.entries(rules)) {
+    for (const t of TIER_NAMES) tiers[t] = tiers[t].filter((s) => s !== stat);
+    tiers[pitchCount >= rule.minPitchTypes ? rule.atOrAbove : rule.below].push(stat);
+  }
+  return tiers;
+}
 
 /** All role-relevant stat names (batting or pitching 12). */
 export const ROLE_STATS: Record<PlayerRole, string[]> = {

@@ -15,6 +15,8 @@ import type {
 import {
   STAT_TIERS,
   ROLE_STATS,
+  getStatTiers,
+  pitchTypeCount,
   BATTING_PERCENTILES,
   PITCHING_PERCENTILES,
   BATTING_STAT_WEIGHTS,
@@ -136,13 +138,15 @@ export function computeStatsScore(
 // Attribute Quality Score (0-100)
 // ---------------------------------------------------------------------------
 
-/** Compute raw attribute quality ratio: T1=1.0, T2=0.5, T3=0 */
+/** Compute raw attribute quality ratio: T1=1.0, T2=0.5, T3=0 (tiers for this pitch count) */
 export function computeAttributeRatio(
   stats: Record<string, number>,
   role: PlayerRole,
+  pitchCount = 0,
 ): number {
-  const t1Stats = new Set(STAT_TIERS[role].T1);
-  const t2Stats = new Set(STAT_TIERS[role].T2);
+  const tiers = getStatTiers(role, pitchCount);
+  const t1Stats = new Set(tiers.T1);
+  const t2Stats = new Set(tiers.T2);
   const allRoleStats = ROLE_STATS[role];
 
   let weightedSum = 0;
@@ -166,7 +170,7 @@ export function computeAttributeScore(
   role: PlayerRole,
   attrPercentiles?: Record<string, PercentileEntry[]>,
 ): number {
-  const ratio = computeAttributeRatio(player.stats, role);
+  const ratio = computeAttributeRatio(player.stats, role, pitchTypeCount(player.pitches));
   if (ratio === 0) return 0;
 
   // Use live percentile table if available

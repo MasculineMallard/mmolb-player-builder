@@ -20,5 +20,29 @@
       "accuracy": 130, "deception": 110, "persuasion": 90, "guts": 80, "stamina": 100,
       "intuition": 60, "defiance": 40
     }
+  },
+  "pitcher_3pitch": {
+    "role": "pitcher",
+    "position": "SP",
+    "level": 22,
+    "has_stats": false,
+    "pitch_count": 3,
+    "stats": {
+      "velocity": 200, "control": 180, "rotation": 160, "stuff": 150, "presence": 140,
+      "accuracy": 120, "deception": 100, "persuasion": 90, "guts": 80, "stamina": 110,
+      "intuition": 300, "defiance": 70
+    }
+  },
+  "pitcher_4pitch": {
+    "role": "pitcher",
+    "position": "SP",
+    "level": 22,
+    "has_stats": false,
+    "pitch_count": 4,
+    "stats": {
+      "velocity": 200, "control": 180, "rotation": 160, "stuff": 150, "presence": 140,
+      "accuracy": 120, "deception": 100, "persuasion": 90, "guts": 80, "stamina": 110,
+      "intuition": 300, "defiance": 70
+    }
   }
 }

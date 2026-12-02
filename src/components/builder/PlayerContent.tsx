@@ -23,7 +23,7 @@ import { S11, calculateDefenseTarget } from "@/lib/mechanics";
 import { EMPTY_ARCHETYPE, STAT_CATEGORIES } from "@/lib/constants";
 import { usePitchTypes } from "@/hooks/use-pitch-types";
 import { usePlayerStore } from "@/store/player-store";
-import { loadPositionDefense } from "@/lib/evaluator-data";
+import { loadPositionDefense, pitchTypeCount } from "@/lib/evaluator-data";
 import type { Archetype, PlayerData } from "@/lib/types";
 
 interface PlayerContentProps {
@@ -179,20 +179,22 @@ export function PlayerContent({ player: rawPlayer, playerType, onChangePlayer, s
     ),
     [player.level, effectiveArchetype, player.lesserBoons, player.greaterBoons]
   );
+  // Distinct pitch types: drives the conditional Intuition tier in boon scoring
+  const pitchCount = useMemo(() => pitchTypeCount(player.pitches), [player.pitches]);
   // Score all boons for the boon advisor (based on actual stats, not archetype)
   const allScoredBoons = useMemo(
     () => boonList.length > 0
-      ? scoreBoons(player.stats, playerType, [], boonList)
+      ? scoreBoons(player.stats, playerType, [], boonList, pitchCount)
       : [],
-    [player.stats, playerType, boonList]
+    [player.stats, playerType, boonList, pitchCount]
   );
   // Score the player's current boons (re-score without excluding them)
   const currentBoonScores = useMemo(() => {
     if (boonList.length === 0 || player.lesserBoons.length === 0) return [];
-    const allScored = scoreBoons(player.stats, playerType, [], boonList);
+    const allScored = scoreBoons(player.stats, playerType, [], boonList, pitchCount);
     const takenSet = new Set(player.lesserBoons.map(b => b.toLowerCase()));
     return allScored.filter(s => takenSet.has(s.boonName.toLowerCase()));
-  }, [player.stats, playerType, player.lesserBoons, boonList]);
+  }, [player.stats, playerType, player.lesserBoons, boonList, pitchCount]);
 
   const progress = useMemo(
     () => calculateProgress(player.stats, effectiveArchetype, player.level),

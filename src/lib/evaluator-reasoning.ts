@@ -6,7 +6,7 @@
 import type { PlayerData } from "./types";
 import type { EvalFlag, PlayerRole, StructuredReasoning, ScoreExplanation } from "./evaluator-types";
 import type { PositionDefenseMap } from "./evaluator-data";
-import { STAT_TIERS, ROLE_STATS, positionFitTarget } from "./evaluator-data";
+import { getStatTiers, pitchTypeCount, ROLE_STATS, positionFitTarget } from "./evaluator-data";
 import { calculatePrimaryPointsAtLevel, TOTAL_PRIMARY_POINTS, S11 } from "./mechanics";
 
 // ---------------------------------------------------------------------------
@@ -21,8 +21,9 @@ function explainAttributes(
   boonLookup: Map<string, { bonuses: Record<string, number>; penalties: Record<string, number> }>,
 ): ScoreExplanation {
   const lines: string[] = [];
-  const t1Set = new Set(STAT_TIERS[role].T1);
-  const t2Set = new Set(STAT_TIERS[role].T2);
+  const tiers = getStatTiers(role, pitchTypeCount(player.pitches));
+  const t1Set = new Set(tiers.T1);
+  const t2Set = new Set(tiers.T2);
   const allStats = ROLE_STATS[role];
 
   let t1Sum = 0, t2Sum = 0, t3Sum = 0;

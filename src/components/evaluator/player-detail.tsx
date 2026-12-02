@@ -8,6 +8,7 @@ import {
   BATTING_STAT_WEIGHTS, PITCHING_STAT_WEIGHTS,
   BATTING_PERCENTILES, PITCHING_PERCENTILES,
   getCompositeWeights,
+  pitchTypeCount,
   type LivePercentileTables,
 } from "@/lib/evaluator-data";
 
@@ -207,7 +208,7 @@ export function PlayerDetail({ eval: ev, percentileTables }: { eval: EvaluatedPl
     <div className="px-2 py-3 bg-secondary/30 border-t border-border">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {/* Left: Attributes */}
-        <AttributeBreakdown stats={ev.player.stats} role={role} />
+        <AttributeBreakdown stats={ev.player.stats} role={role} pitchCount={pitchTypeCount(ev.player.pitches)} />
 
         {/* Middle: Stats (top) + Fit (bottom) */}
         <div className="space-y-3">
