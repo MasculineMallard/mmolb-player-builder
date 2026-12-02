@@ -28,7 +28,7 @@ beforeEach(() => {
       archetypeId: null,
       playerArchetypes: {},
       playerTargetOverrides: {},
-      playerBuildRecomposedAt: {},
+      playerBuildStamps: {},
       recentPlayers: [],
       lastTeam: null,
       lastRoster: [],
@@ -299,37 +299,42 @@ describe("saved build after a recompose", () => {
   const SECOND = "2026-12-01T21:42:04.921532+00:00";
   const parallax = { ...mockPlayer, name: "Parallax Wolfbox", recomposedAt: null };
   const marilyn = { ...mockPlayer, name: "Marilyn Curtis", recomposedAt: SECOND, recomped: true };
-  // Build saved while Parallax (never recomposed) was loaded.
+  // Every piece saved while Parallax (never recomposed) was loaded.
+  const stampedAll = (stamp: string) => ({
+    p1: stamp, "p1::power::velocity": stamp, p2: "never", "p2::contact::contact": "never",
+  });
   const saved = {
     archetypeId: "power",
     playerArchetypes: { p1: "power", p2: "contact" },
     playerTargetOverrides: { "p1::power": { velocity: 600 }, "p2::contact": { contact: 400 } },
-    playerBuildRecomposedAt: { p1: "never", p2: "never" },
+    playerBuildStamps: stampedAll("never"),
   };
   const dropped = {
     archetypeId: null,
     playerArchetypes: { p2: "contact" },
     playerTargetOverrides: { "p2::contact": { contact: 400 } },
-    playerBuildRecomposedAt: { p2: "never" },
+    playerBuildStamps: { p2: "never", "p2::contact::contact": "never" },
   };
 
-  it("drops a build made for the old player once a recompose appears", () => {
+  it("drops pieces saved for the old player once a recompose appears", () => {
     expect(forgetRecomposedBuild(saved, marilyn)).toEqual(dropped);
   });
 
-  it("drops a build made between two recomposes in the same phase", () => {
-    expect(forgetRecomposedBuild({ ...saved, playerBuildRecomposedAt: { p1: FIRST, p2: "never" } }, marilyn))
-      .toEqual(dropped);
+  it("drops pieces saved between two recomposes in the same phase", () => {
+    expect(forgetRecomposedBuild({ ...saved, playerBuildStamps: stampedAll(FIRST) }, marilyn)).toEqual({
+      ...dropped,
+      playerBuildStamps: { p2: "never", "p2::contact::contact": "never" },
+    });
   });
 
-  it("keeps a build made for the current player, even after a rename", () => {
-    expect(forgetRecomposedBuild({ ...saved, playerBuildRecomposedAt: { p1: SECOND } }, { ...marilyn, name: "Someone Else" }))
+  it("keeps pieces saved for the current player, even after a rename", () => {
+    expect(forgetRecomposedBuild({ ...saved, playerBuildStamps: stampedAll(SECOND) }, { ...marilyn, name: "Someone Else" }))
       .toEqual({});
     expect(forgetRecomposedBuild(saved, { ...parallax, name: "Someone Else" })).toEqual({});
   });
 
   it("ignores a stale response with an older recompose or none", () => {
-    const current = { ...saved, playerBuildRecomposedAt: { p1: SECOND } };
+    const current = { ...saved, playerBuildStamps: stampedAll(SECOND) };
     expect(forgetRecomposedBuild(current, { ...marilyn, recomposedAt: FIRST })).toEqual({});
     expect(forgetRecomposedBuild(current, { ...marilyn, recomposedAt: null })).toEqual({});
   });
@@ -340,8 +345,21 @@ describe("saved build after a recompose", () => {
     expect(forgetRecomposedBuild(saved, unknown)).toEqual({});
   });
 
-  it("never drops an unstamped build (saved before stamps existed, or while the feed was down)", () => {
-    expect(forgetRecomposedBuild({ ...saved, playerBuildRecomposedAt: {} }, marilyn)).toEqual({});
+  it("never drops unstamped pieces (saved before stamps existed, or while the feed was down)", () => {
+    expect(forgetRecomposedBuild({ ...saved, playerBuildStamps: {} }, marilyn)).toEqual({});
+  });
+
+  it("drops only the stamped pieces of a partly stamped build", () => {
+    const partly = {
+      ...saved,
+      playerTargetOverrides: { "p1::power": { velocity: 650, control: 300 } },
+      playerBuildStamps: { "p1::power::velocity": "never" },
+    };
+    expect(forgetRecomposedBuild(partly, marilyn)).toEqual({
+      playerArchetypes: saved.playerArchetypes,
+      playerTargetOverrides: { "p1::power": { control: 300 } },
+      playerBuildStamps: {},
+    });
   });
 
   it("leaves the last-used archetype alone when it isn't the dropped pick", () => {
@@ -350,43 +368,54 @@ describe("saved build after a recompose", () => {
     expect(result).not.toHaveProperty("archetypeId");
   });
 
-  describe("stamping a build when it is saved", () => {
-    it("stamps archetype picks and targets with the loaded player's recompose time", () => {
+  describe("stamping pieces when they are saved", () => {
+    it("stamps the archetype pick and each target with the loaded player's recompose time", () => {
       act(() => { usePlayerStore.setState({ player: marilyn }); });
       act(() => { usePlayerStore.getState().setPlayerArchetype("p1", "control"); });
-      expect(usePlayerStore.getState().playerBuildRecomposedAt).toEqual({ p1: SECOND });
+      expect(usePlayerStore.getState().playerBuildStamps).toEqual({ p1: SECOND });
 
-      act(() => { usePlayerStore.setState({ player: parallax, playerBuildRecomposedAt: {} }); });
+      act(() => { usePlayerStore.setState({ player: parallax, playerBuildStamps: {} }); });
       act(() => { usePlayerStore.getState().setTargetOverride("p1", "control", "velocity", 500); });
-      expect(usePlayerStore.getState().playerBuildRecomposedAt).toEqual({ p1: "never" });
+      expect(usePlayerStore.getState().playerBuildStamps).toEqual({ "p1::control::velocity": "never" });
+
+      act(() => { usePlayerStore.getState().clearTargetOverrides("p1", "control"); });
+      expect(usePlayerStore.getState().playerBuildStamps).toEqual({});
     });
 
-    it("keeps a newer stamp when a stale response is loaded during an edit, so the next fresh load keeps the build", async () => {
+    it("an edit during a stale response touches only that piece and never moves its stamp backwards", async () => {
+      // velocity + archetype saved for Marilyn; control saved while the feed was down.
       act(() => {
         usePlayerStore.setState({
           ...saved,
           playerTargetOverrides: { "p1::power": { velocity: 600, control: 300 } },
-          playerBuildRecomposedAt: { p1: SECOND },
+          playerBuildStamps: { p1: SECOND, "p1::power::velocity": SECOND },
           player: { ...marilyn, recomposedAt: FIRST },
         });
       });
-      act(() => { usePlayerStore.getState().setTargetOverride("p1", "power", "velocity", 650); });
-      expect(usePlayerStore.getState().playerBuildRecomposedAt.p1).toBe(SECOND);
+      act(() => {
+        usePlayerStore.getState().setTargetOverride("p1", "power", "velocity", 650);
+        usePlayerStore.getState().setTargetOverride("p1", "power", "stamina", 200);
+      });
+      expect(usePlayerStore.getState().playerBuildStamps).toEqual({
+        p1: SECOND, "p1::power::velocity": SECOND, "p1::power::stamina": SECOND,
+      });
 
       mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(marilyn) });
       await act(async () => {
         await usePlayerStore.getState().refreshPlayer();
       });
-      expect(usePlayerStore.getState().playerArchetypes.p1).toBe("power");
-      expect(usePlayerStore.getState().playerTargetOverrides["p1::power"]).toEqual({ velocity: 650, control: 300 });
+      const state = usePlayerStore.getState();
+      expect(state.playerArchetypes.p1).toBe("power");
+      // Nothing goes: the new piece took the newest known stamp; unstamped control is never dropped.
+      expect(state.playerTargetOverrides["p1::power"]).toEqual({ velocity: 650, control: 300, stamina: 200 });
     });
 
-    it("leaves a build saved while the feed was down unstamped, so a later recompose time can't drop it", async () => {
+    it("leaves a piece saved while the feed was down unstamped, so a later recompose time can't drop it", async () => {
       const feedDown = { ...marilyn };
       delete (feedDown as { recomposedAt?: string | null }).recomposedAt;
       act(() => { usePlayerStore.setState({ ...saved, player: feedDown }); });
       act(() => { usePlayerStore.getState().setPlayerArchetype("p1", "control"); });
-      expect(usePlayerStore.getState().playerBuildRecomposedAt).toEqual({ p2: "never" });
+      expect(usePlayerStore.getState().playerBuildStamps.p1).toBeUndefined();
 
       mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(marilyn) });
       await act(async () => {
@@ -418,7 +447,7 @@ describe("saved build after a recompose", () => {
     expect(state.player?.name).toBe("Marilyn Curtis");
     expect(state.archetypeId).toBeNull();
     expect(state.playerArchetypes).toEqual({ p2: "contact" });
-    expect(state.playerBuildRecomposedAt).toEqual({ p2: "never" });
+    expect(state.playerBuildStamps).toEqual({ p2: "never", "p2::contact::contact": "never" });
     expect(state.recentPlayers.map((r) => r.name)).toEqual(["Marilyn Curtis"]);
   });
 

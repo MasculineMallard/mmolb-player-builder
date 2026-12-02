@@ -38,11 +38,12 @@ interface PlayerStore {
   // Keyed by `${playerId}::${archetypeId}` -> { statName: target }
   playerTargetOverrides: Record<string, Record<string, number>>;
 
-  // Which player a saved build was made for: playerId -> the PlayerData.recomposedAt
-  // in effect when the archetype or targets were saved ("never" if none). A recompose
-  // keeps the ID, so a newer recompose time means the build belongs to the old player.
-  // No entry = made without that knowledge; such builds are never dropped.
-  playerBuildRecomposedAt: Record<string, string>;
+  // Which player each saved piece of a build was made for: the PlayerData.recomposedAt
+  // in effect when it was saved ("never" if none). Keys: `${playerId}` for the archetype
+  // pick, `${playerId}::${archetypeId}::${statName}` for each custom target. A recompose
+  // keeps the ID, so a newer recompose time means that piece belongs to the old player.
+  // No entry = saved without that knowledge; such pieces are never dropped.
+  playerBuildStamps: Record<string, string>;
 
   // Last loaded team roster (for quick switching)
   lastTeam: TeamSearchResult | null;
@@ -99,30 +100,35 @@ function addToRecent(
 
 type SavedBuildState = Pick<
   PlayerStore,
-  "archetypeId" | "playerArchetypes" | "playerTargetOverrides" | "playerBuildRecomposedAt"
+  "archetypeId" | "playerArchetypes" | "playerTargetOverrides" | "playerBuildStamps"
 >;
 
 const NEVER_RECOMPOSED = "never";
 
 /**
- * Record which player a build is being saved for. Stamps it with the current
+ * Record which player one saved piece (stamp key) was saved for: the loaded
  * player's recompose time when this is the loaded player and that time is known;
- * otherwise removes the stamp, so the build is never dropped automatically.
+ * otherwise the stamp is removed, so that piece is never dropped automatically.
+ * Only the piece being saved is touched; the rest of the build keeps its own stamps.
  */
-function stampBuild(
-  state: Pick<PlayerStore, "player" | "playerBuildRecomposedAt">,
+function stampPiece(
+  state: Pick<PlayerStore, "player" | "playerBuildStamps">,
   playerId: string,
+  stampKey: string,
 ): Record<string, string> {
-  const next = { ...state.playerBuildRecomposedAt };
+  const next = { ...state.playerBuildStamps };
   const current = state.player;
   if (current?.mmolbPlayerId === playerId && current.recomposedAt !== undefined) {
-    const candidate = current.recomposedAt ?? NEVER_RECOMPOSED;
-    const existing = next[playerId];
-    // Never move a stamp backwards: an edit made while a stale (older) response is
-    // loaded keeps the newer stamp, so the next fresh load can't mistake it for old.
-    if (existing === undefined || !isNewerRecompose(existing, candidate)) next[playerId] = candidate;
+    // Never stamp older than what this player's pieces already prove: a save made
+    // while a stale (older) response is loaded takes the newest known stamp instead,
+    // so the next fresh load can't mistake it for the previous player's.
+    let stamp = current.recomposedAt ?? NEVER_RECOMPOSED;
+    for (const [key, known] of Object.entries(next)) {
+      if ((key === playerId || key.startsWith(`${playerId}::`)) && isNewerRecompose(known, stamp)) stamp = known;
+    }
+    next[stampKey] = stamp;
   } else {
-    delete next[playerId];
+    delete next[stampKey];
   }
   return next;
 }
@@ -134,34 +140,59 @@ function isNewerRecompose(a: string, b: string): boolean {
 }
 
 /**
- * Drop the archetype pick and custom targets saved for a player when a recompose
- * newer than the one the build was made under has replaced them (same ID, new
- * player). Only a stamped build can be dropped: a build saved before stamps existed,
- * or while the feed was unreadable, is kept, because a wrong keep costs one re-pick
- * and a wrong drop loses the user's work. A stale response (older time, or none)
- * never counts as newer.
+ * Drop the pieces of a player's saved build (archetype pick, individual custom
+ * targets) that were saved for an older player than the one just loaded: a
+ * recompose keeps the ID, so they belong to the previous player. Only stamped
+ * pieces can be dropped. Pieces saved before stamps existed, or while the feed was
+ * unreadable, are kept, because a wrong keep costs one re-pick and a wrong drop
+ * loses the user's work. A stale response (older time, or none) never counts as newer.
  */
 export function forgetRecomposedBuild(
   state: SavedBuildState,
   player: PlayerData,
 ): Partial<SavedBuildState> {
   const id = player.mmolbPlayerId;
-  if (player.recomposedAt == null) return {};
-  const madeUnder = state.playerBuildRecomposedAt[id];
-  if (madeUnder === undefined || !isNewerRecompose(player.recomposedAt, madeUnder)) return {};
+  const loaded = player.recomposedAt;
+  if (loaded == null) return {};
+  const isStale = (stampKey: string) => {
+    const stamp = state.playerBuildStamps[stampKey];
+    return stamp !== undefined && isNewerRecompose(loaded, stamp);
+  };
 
-  const droppedPick = state.playerArchetypes[id];
+  const playerBuildStamps = { ...state.playerBuildStamps };
+  let changed = false;
+
   const playerArchetypes = { ...state.playerArchetypes };
-  delete playerArchetypes[id];
-  const playerTargetOverrides = Object.fromEntries(
-    Object.entries(state.playerTargetOverrides).filter(([key]) => !key.startsWith(`${id}::`)),
-  );
-  const playerBuildRecomposedAt = { ...state.playerBuildRecomposedAt };
-  delete playerBuildRecomposedAt[id];
+  const droppedPick = isStale(id) ? state.playerArchetypes[id] : undefined;
+  if (isStale(id)) {
+    delete playerArchetypes[id];
+    delete playerBuildStamps[id];
+    changed = true;
+  }
+
+  const playerTargetOverrides: Record<string, Record<string, number>> = {};
+  for (const [key, targets] of Object.entries(state.playerTargetOverrides)) {
+    if (!key.startsWith(`${id}::`)) {
+      playerTargetOverrides[key] = targets;
+      continue;
+    }
+    const kept: Record<string, number> = {};
+    for (const [stat, value] of Object.entries(targets)) {
+      if (isStale(`${key}::${stat}`)) {
+        delete playerBuildStamps[`${key}::${stat}`];
+        changed = true;
+      } else {
+        kept[stat] = value;
+      }
+    }
+    if (Object.keys(kept).length > 0) playerTargetOverrides[key] = kept;
+  }
+
+  if (!changed) return {};
   return {
     playerArchetypes,
     playerTargetOverrides,
-    playerBuildRecomposedAt,
+    playerBuildStamps,
     // The dropdown falls back to the last-used archetype; clear it only when that is the dropped pick.
     ...(droppedPick !== undefined && state.archetypeId === droppedPick ? { archetypeId: null } : {}),
   };
@@ -206,7 +237,7 @@ export const usePlayerStore = create<PlayerStore>()(
       playerArchetypes: {},
       playerPositionOverrides: {},
       playerTargetOverrides: {},
-      playerBuildRecomposedAt: {},
+      playerBuildStamps: {},
       lastTeam: null,
       lastRoster: [],
       recentPlayers: [],
@@ -225,7 +256,7 @@ export const usePlayerStore = create<PlayerStore>()(
         } else {
           delete next[playerId];
         }
-        return { playerArchetypes: next, playerBuildRecomposedAt: stampBuild(state, playerId) };
+        return { playerArchetypes: next, playerBuildStamps: stampPiece(state, playerId, playerId) };
       }),
       setPlayerPositionOverride: (playerId, position) => set((state) => {
         const next = { ...state.playerPositionOverrides };
@@ -244,15 +275,18 @@ export const usePlayerStore = create<PlayerStore>()(
             ...state.playerTargetOverrides,
             [key]: { ...existing, [statName]: target },
           },
-          playerBuildRecomposedAt: stampBuild(state, playerId),
+          playerBuildStamps: stampPiece(state, playerId, `${key}::${statName}`),
         };
       }),
       clearTargetOverrides: (playerId, archetypeId) => set((state) => {
         const key = `${playerId}::${archetypeId}`;
         if (!(key in state.playerTargetOverrides)) return {};
+        const playerBuildStamps = Object.fromEntries(
+          Object.entries(state.playerBuildStamps).filter(([stampKey]) => !stampKey.startsWith(`${key}::`)),
+        );
         const next = { ...state.playerTargetOverrides };
         delete next[key];
-        return { playerTargetOverrides: next };
+        return { playerTargetOverrides: next, playerBuildStamps };
       }),
       setLastTeam: (lastTeam, lastRoster) => set({ lastTeam, lastRoster }),
       clearCompare: () => set({ comparePlayer: null, compareError: null }),
@@ -349,7 +383,7 @@ export const usePlayerStore = create<PlayerStore>()(
         playerArchetypes: state.playerArchetypes,
         playerPositionOverrides: state.playerPositionOverrides,
         playerTargetOverrides: state.playerTargetOverrides,
-        playerBuildRecomposedAt: state.playerBuildRecomposedAt,
+        playerBuildStamps: state.playerBuildStamps,
         recentPlayers: state.recentPlayers,
       }),
       migrate: (persisted, version) => {
