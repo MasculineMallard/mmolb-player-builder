@@ -168,18 +168,20 @@ export function computePreseasonPitching(
  * Offseason has neither, and its games are all its own.
  */
 export function wasRecomposedThisOffseason(
-  raw: MmolbApiPlayer,
+  raw: MmolbApiPlayer | null,
   records: MmolbApiPlayerRecord[],
   currentSeasonId: string,
   feed: MmolbApiFeed | null = null,
 ): boolean {
-  if (raw.Birthday !== PRESEASON_STATUS) return false;
   const current = records.find((record) => record.SeasonID === currentSeasonId);
-  if (!current || raw.Birthseason !== current.Season) return false;
+  if (!current) return false;
+  // A recompose event this Offseason is direct proof; it doesn't need the birth fields.
   const recomposeInFeed = (feed?.feed ?? []).some((entry) =>
     isRecomposeEntry(entry) && entry.season === current.Season && entry.status === PRESEASON_STATUS,
   );
-  return recomposeInFeed || records.some((record) =>
+  if (recomposeInFeed) return true;
+  if (raw?.Birthday !== PRESEASON_STATUS || raw.Birthseason !== current.Season) return false;
+  return records.some((record) =>
     record.Season < current.Season ||
     (record.SeasonID === currentSeasonId && record.SeasonStatus !== PRESEASON_STATUS),
   );
@@ -205,7 +207,7 @@ export function buildPreseasonPlayerData(
 ): PreseasonPlayerData {
   const position = raw?.Position ?? rosterPlayer.position ?? null;
   const role = playerRole(position);
-  const recomposed = raw != null && records != null &&
+  const recomposed = records != null &&
     wasRecomposedThisOffseason(raw, records, currentSeasonId, feed);
   const selected = records && !recomposed
     ? extractPreseasonStats(records, currentSeasonId, teamId)

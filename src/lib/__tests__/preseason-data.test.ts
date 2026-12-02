@@ -281,6 +281,12 @@ describe("buildPreseasonPlayerData recompose handling", () => {
     );
     expect(lastOffseason.recomped).toBeUndefined();
     expect(lastOffseason.preseasonPitching?.outs).toBe(26);
+
+    const attributesDown = buildPreseasonPlayerData(
+      rosterPitcher, null, onlyOffseason, CURRENT_SEASON_ID, TEAM_ID, ["attributes unavailable"], recompose(17, "Offseason"),
+    );
+    expect(attributesDown.recomped).toBe(true);
+    expect(attributesDown.preseasonPitching).toBeNull();
   });
 
   it("keeps the Offseason line of a player recomposed in a previous Offseason", () => {
