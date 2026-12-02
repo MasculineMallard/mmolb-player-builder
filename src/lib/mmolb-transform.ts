@@ -250,6 +250,9 @@ export function transformPlayer(
     pitches,
     gameStats,
     ...(recompedThisSeason ? { recomped: true } : {}),
+    ...(raw.Birthseason != null && raw.Birthday != null
+      ? { birthKey: `${raw.Birthseason}:${raw.Birthday}` }
+      : {}),
     equipment: transformEquipment(raw),
   };
 }

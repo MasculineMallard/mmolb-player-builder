@@ -38,6 +38,10 @@ interface PlayerStore {
   // Keyed by `${playerId}::${archetypeId}` -> { statName: target }
   playerTargetOverrides: Record<string, Record<string, number>>;
 
+  // Last seen birth stamp per player (playerId -> PlayerData.birthKey), used to
+  // spot a recompose: same ID, new player, so the saved build no longer applies.
+  playerBirthKeys: Record<string, string>;
+
   // Last loaded team roster (for quick switching)
   lastTeam: TeamSearchResult | null;
   lastRoster: RosterPlayer[];
@@ -91,6 +95,37 @@ function addToRecent(
   return [entry, ...filtered].slice(0, MAX_RECENT);
 }
 
+type SavedBuildState = Pick<
+  PlayerStore,
+  "archetypeId" | "playerArchetypes" | "playerTargetOverrides" | "playerBirthKeys"
+>;
+
+/**
+ * Drop the archetype pick and custom targets saved for a player when a recompose
+ * has replaced them under the same ID. A changed birth stamp means a recompose.
+ * A player seen before stamps were stored falls back to the recomposed-this-season flag.
+ */
+export function forgetRecomposedBuild(
+  state: SavedBuildState,
+  player: PlayerData,
+): Partial<SavedBuildState> {
+  const id = player.mmolbPlayerId;
+  const stamp = player.birthKey;
+  if (!stamp) return {};
+  const known = state.playerBirthKeys[id];
+  if (known === stamp) return {};
+
+  const playerBirthKeys = { ...state.playerBirthKeys, [id]: stamp };
+  if (known === undefined && !player.recomped) return { playerBirthKeys };
+
+  const playerArchetypes = { ...state.playerArchetypes };
+  delete playerArchetypes[id];
+  const playerTargetOverrides = Object.fromEntries(
+    Object.entries(state.playerTargetOverrides).filter(([key]) => !key.startsWith(`${id}::`)),
+  );
+  return { playerBirthKeys, playerArchetypes, playerTargetOverrides, archetypeId: null };
+}
+
 async function fetchPlayer(
   mmolbPlayerId: string,
   signal: AbortSignal,
@@ -130,6 +165,7 @@ export const usePlayerStore = create<PlayerStore>()(
       playerArchetypes: {},
       playerPositionOverrides: {},
       playerTargetOverrides: {},
+      playerBirthKeys: {},
       lastTeam: null,
       lastRoster: [],
       recentPlayers: [],
@@ -196,6 +232,7 @@ export const usePlayerStore = create<PlayerStore>()(
             loading: false,
             error: null,
             recentPlayers: addToRecent(get().recentPlayers, player),
+            ...forgetRecomposedBuild(get(), player),
           });
         } catch (e) {
           if (isAbortError(e)) {
@@ -220,7 +257,13 @@ export const usePlayerStore = create<PlayerStore>()(
         try {
           const player = await fetchPlayer(current.mmolbPlayerId, controller.signal, true);
           if (controller.signal.aborted) { set({ loading: false }); return; }
-          set({ player, loading: false, error: null });
+          set({
+            player,
+            loading: false,
+            error: null,
+            recentPlayers: addToRecent(get().recentPlayers, player),
+            ...forgetRecomposedBuild(get(), player),
+          });
         } catch (e) {
           if (isAbortError(e)) { set({ loading: false }); return; }
           set({ error: e instanceof Error ? e.message : "Failed to refresh", loading: false });
@@ -262,6 +305,7 @@ export const usePlayerStore = create<PlayerStore>()(
         playerArchetypes: state.playerArchetypes,
         playerPositionOverrides: state.playerPositionOverrides,
         playerTargetOverrides: state.playerTargetOverrides,
+        playerBirthKeys: state.playerBirthKeys,
         recentPlayers: state.recentPlayers,
       }),
       migrate: (persisted, version) => {

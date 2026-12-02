@@ -151,6 +151,13 @@ describe("mid-season recomp detection", () => {
     expect(p.gameStats?.PA).toBe(52);
   });
 
+  it("stamps the birth key a recompose changes and a rename keeps", () => {
+    expect(transformPlayer(player({ Birthseason: 17, Birthday: "Offseason" as unknown as number }), "Team", null).birthKey)
+      .toBe("17:Offseason");
+    expect(transformPlayer(player({ Birthseason: 14, Birthday: 213 }), "Team", null).birthKey).toBe("14:213");
+    expect(transformPlayer(player({}), "Team", null).birthKey).toBeUndefined();
+  });
+
   it("keeps stats when playerrecord is unavailable", () => {
     const p = transformPlayer(
       player({ Birthseason: 14, Birthday: 213 }),

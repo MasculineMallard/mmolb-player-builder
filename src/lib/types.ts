@@ -36,6 +36,8 @@ export interface PlayerData {
   pitches: PitchData[];
   gameStats?: import("./evaluator-types").GameStats | null;
   recomped?: boolean;
+  /** "Birthseason:Birthday". A recompose changes it under the same player ID; a rename doesn't. */
+  birthKey?: string;
   equipment?: PlayerEquipment;
 }
 

@@ -158,6 +158,28 @@ export function computePreseasonPitching(
   };
 }
 
+/**
+ * True when the player was recomposed during the current Offseason. A recompose
+ * keeps the player ID, so the Offseason record still holds the previous player's
+ * games mixed with the new player's, and the two can't be separated. A recompose
+ * earlier in the season is fine: every Offseason game came after it.
+ * Proof of a previous player is any record from before this Offseason; a player
+ * simply created this Offseason has none, and its games are all its own.
+ */
+export function wasRecomposedThisOffseason(
+  raw: MmolbApiPlayer,
+  records: MmolbApiPlayerRecord[],
+  currentSeasonId: string,
+): boolean {
+  if (raw.Birthday !== PRESEASON_STATUS) return false;
+  const current = records.find((record) => record.SeasonID === currentSeasonId);
+  if (!current || raw.Birthseason !== current.Season) return false;
+  return records.some((record) =>
+    record.Season < current.Season ||
+    (record.SeasonID === currentSeasonId && record.SeasonStatus !== PRESEASON_STATUS),
+  );
+}
+
 function playerRole(position: string | null): "batter" | "pitcher" {
   const basePosition = position?.replace(/\d+$/, "") ?? "";
   return PITCHER_POSITIONS.has(basePosition) ? "pitcher" : "batter";
@@ -177,7 +199,9 @@ export function buildPreseasonPlayerData(
 ): PreseasonPlayerData {
   const position = raw?.Position ?? rosterPlayer.position ?? null;
   const role = playerRole(position);
-  const selected = records
+  const recomposed = raw != null && records != null &&
+    wasRecomposedThisOffseason(raw, records, currentSeasonId);
+  const selected = records && !recomposed
     ? extractPreseasonStats(records, currentSeasonId, teamId)
     : null;
   const preseasonBatting = role === "batter"
@@ -210,6 +234,7 @@ export function buildPreseasonPlayerData(
     modifications,
     mmolbPlayerId: raw?._id ?? rosterPlayer.mmolbPlayerId,
     pitches,
+    ...(recomposed ? { recomped: true } : {}),
     isBench: rosterPlayer.isBench,
     preseasonBatting,
     preseasonPitching,

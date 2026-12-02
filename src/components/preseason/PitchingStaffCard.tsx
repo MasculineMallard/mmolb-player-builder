@@ -51,7 +51,11 @@ function PitcherTile({
       </div>
       {entry.lowSample && (
         <div className="mt-1.5 text-[10px] font-medium text-yellow-500">
-          {entry.roleEligible ? "Low sample · results still volatile" : "Below 3 IP · attribute fallback"}
+          {entry.roleEligible
+            ? "Low sample · results still volatile"
+            : entry.player.recomped
+              ? "Recomposed · old stats hidden · attribute fallback"
+              : "Below 3 IP · attribute fallback"}
         </div>
       )}
       {entry.role !== "Closer" && (
