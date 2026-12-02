@@ -197,17 +197,18 @@ export function ArchetypeSelect({
     const stored = playerId ? playerArchetypes[playerId] : null;
     // A saved id that is not an archetype here (a stale or mistyped link key, a renamed
     // archetype, the other page's key) counts as no pick, so the fallback still applies.
-    const savedId = stored && (stored === "__custom" || archetypes[stored]) ? stored : null;
+    // Own keys only: a link key like "constructor" must not match Object.prototype.
+    const savedId = stored && (stored === "__custom" || Object.hasOwn(archetypes, stored)) ? stored : null;
     const restoreId = savedId ?? archetypeId;
     // The last-used fallback never carries an Intuition build (Arsenal Sage) to a pitcher
     // below the cutoff; only this player's own saved or shared pick opens it there.
-    if (savedId == null && restoreId && archetypes[restoreId]
+    if (savedId == null && restoreId && Object.hasOwn(archetypes, restoreId)
       && !isArchetypeAvailable(archetypes[restoreId], pitchCount)) {
       setArchetypeId(null);
       onArchetypeChange(null);
       return;
     }
-    if (restoreId && restoreId !== "__custom" && archetypes[restoreId]) {
+    if (restoreId && restoreId !== "__custom" && Object.hasOwn(archetypes, restoreId)) {
       if (restoreId !== archetypeId) setArchetypeId(restoreId);
       onArchetypeChange(archetypes[restoreId]);
     } else if (!restoreId) {
@@ -239,7 +240,9 @@ export function ArchetypeSelect({
     onArchetypeChange(arch);
   }, [onArchetypeChange]);
 
-  const selectedArch = archetypeId === "__custom" ? customArch : archetypeId ? archetypes[archetypeId] : null;
+  const selectedArch = archetypeId === "__custom"
+    ? customArch
+    : archetypeId && Object.hasOwn(archetypes, archetypeId) ? archetypes[archetypeId] : null;
   const selectedFitPct = selectedArch && player ? computeArchetypeFitPct(player.stats, selectedArch, player.level) : null;
 
   // Chips show Intuition when it joins the build at runtime (display only; fit stays as published).

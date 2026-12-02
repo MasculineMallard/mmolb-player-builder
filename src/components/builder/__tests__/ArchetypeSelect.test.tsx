@@ -69,6 +69,16 @@ describe("ArchetypeSelect restore on load", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(archetypesData.power_pitcher));
   });
 
+  it("never treats an Object.prototype name from a link (constructor) as an archetype", async () => {
+    seed("constructor", { p1: "toString" });
+    const onChange = vi.fn();
+    const { container } = render(<ArchetypeSelect playerType="pitcher" onArchetypeChange={onChange} />);
+    await waitFor(() => expect(container.querySelectorAll("option").length).toBeGreaterThan(2));
+    // Nothing valid to restore: the parent is never handed Object or Function.prototype.toString.
+    for (const [arg] of onChange.mock.calls) expect(arg === null || typeof arg === "object").toBe(true);
+    expect(onChange).not.toHaveBeenCalledWith(Object);
+  });
+
   it("leaves a custom build alone", async () => {
     seed("__custom", { p1: "__custom" });
     const onChange = vi.fn();
@@ -161,6 +171,20 @@ describe("ArchetypeSelect Arsenal Sage gate (4+ pitch types)", () => {
     expect(optionValues(container)).not.toContain("arsenal_sage");
     expect(container.querySelector("select")!.value).toBe("");
     expect(usePlayerStore.getState().playerArchetypes).toEqual({ p9: "arsenal_sage" });
+  });
+
+  it("gates a last-used Arsenal Sage when the 3-pitch pitcher's saved pick is another page's key", async () => {
+    // power_slugger was picked for this player on /batter; it is not a pitcher archetype, so it counts as no pick.
+    seed("arsenal_sage", { p1: "power_slugger" });
+    const onChange = vi.fn();
+    render(
+      <ArchetypeSelect playerType="pitcher" onArchetypeChange={onChange} playerPitches={["sl", "fs", "ch"]} />,
+    );
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(null));
+    expect(onChange).not.toHaveBeenCalledWith(archetypesData.arsenal_sage);
+    expect(usePlayerStore.getState().archetypeId).toBeNull();
+    // The other page's pick is left for that page.
+    expect(usePlayerStore.getState().playerArchetypes).toEqual({ p1: "power_slugger" });
   });
 
   it("still carries a last-used Arsenal Sage to a 4-pitch pitcher with no saved pick", async () => {
