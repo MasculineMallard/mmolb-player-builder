@@ -44,9 +44,10 @@ export function StatBarPanel({
   const isPitcher = playerType === "pitcher";
 
   const bars = useMemo(() => {
-    const { corePer, supportPer } = calculateStatTargets(archetype);
+    const { corePer, supportPer, runtimeSupportPer } = calculateStatTargets(archetype);
     const prioritySet = new Set(archetype.priority_stats ?? []);
     const secondarySet = new Set(archetype.secondary_stats ?? []);
+    const runtimeSet = new Set(archetype.runtime_secondary_stats ?? []);
 
     const itemContributions = new Map<string, number>();
     for (const rec of recommendations) {
@@ -69,7 +70,9 @@ export function StatBarPanel({
       const effectBase = effectBaseStats[stat] ?? current;
       const count = itemContributions.get(stat) ?? 0;
       const boonMult = boonMultipliers[stat] ?? 1.0;
-      const target = prioritySet.has(stat) ? corePer : secondarySet.has(stat) ? supportPer : 0;
+      const target = prioritySet.has(stat)
+        ? corePer
+        : runtimeSet.has(stat) ? runtimeSupportPer : secondarySet.has(stat) ? supportPer : 0;
 
       // Existing and item percentages are additive in the game's displayed-stat
       // formula. Flats are added before that combined multiplier.

@@ -83,9 +83,53 @@ describe("withIntuitionSupport", () => {
   it("weights Intuition like the archetype's lowest supporting stat (0.08 JSON, 1.0 custom)", () => {
     expect(withIntuitionSupport(jsonStyle, "pitcher", 4).stat_weights.intuition).toBe(0.08);
     expect(withIntuitionSupport(customStyle, "pitcher", 4).stat_weights.intuition).toBe(1.0);
-    // No supporting stats: the lowest weight present
-    const coreOnly: Archetype = { ...customStyle, secondary_stats: [], stat_weights: { velocity: 2.0, control: 1.5 } };
-    expect(withIntuitionSupport(coreOnly, "pitcher", 4).stat_weights.intuition).toBe(1.5);
+    // No supporting stats: the scale's normal supporting weight, never a core weight
+    const coreOnlyCustom: Archetype = { ...customStyle, secondary_stats: [], stat_weights: { velocity: 2.0, control: 2.0 } };
+    expect(withIntuitionSupport(coreOnlyCustom, "pitcher", 4).stat_weights.intuition).toBe(1.0);
+    const coreOnlyJson: Archetype = { ...jsonStyle, secondary_stats: [],
+      stat_weights: { velocity: 0.12, rotation: 0.12, presence: 0.12 } };
+    expect(withIntuitionSupport(coreOnlyJson, "pitcher", 4).stat_weights.intuition).toBe(0.08);
+  });
+});
+
+describe("core-only and 1-supporting custom builds (bug check round 1, #1)", () => {
+  const coreOnly: Archetype = {
+    name: "Custom Build", description: "",
+    priority_stats: ["velocity", "control", "stuff"], secondary_stats: [],
+    stat_weights: { velocity: 2.0, control: 2.0, stuff: 2.0 },
+  };
+  const oneSupport: Archetype = {
+    ...coreOnly, secondary_stats: ["guts"],
+    stat_weights: { velocity: 2.0, control: 2.0, stuff: 2.0, guts: 1.0 },
+  };
+  const stats = { velocity: 150, control: 150, stuff: 150, guts: 50, intuition: 100 };
+
+  it("gives Intuition target 115 at weight 1.0 and keeps it below the core rows", () => {
+    const recs = recommendStatPriorities(stats, withIntuitionSupport(coreOnly, "pitcher", 4), 10);
+    const intuition = recs.find((r) => r.statName === "intuition")!;
+    expect(intuition.target).toBe(115);
+    expect(intuition.weight).toBe(1.0);
+    expect(recs[0].statName).not.toBe("intuition");
+    for (const s of ["velocity", "control", "stuff"]) {
+      expect(recs.find((r) => r.statName === s)!.target).toBe(191);
+    }
+  });
+
+  it("with one own supporting stat, that stat keeps 345 and Intuition gets 115", () => {
+    const recs = recommendStatPriorities(stats, withIntuitionSupport(oneSupport, "pitcher", 4), 10);
+    expect(recs.find((r) => r.statName === "guts")!.target).toBe(345);
+    expect(recs.find((r) => r.statName === "intuition")!.target).toBe(115);
+    const total = recs.reduce((sum, r) => sum + r.target, 0);
+    expect(total).toBeLessThanOrEqual(1150);
+  });
+
+  it("shop: Intuition need is sized at 115 and does not outrank the core stats", () => {
+    const player = makePitcher(stats, 4);
+    const needs = analyzeStatNeeds(player, withIntuitionSupport(coreOnly, "pitcher", 4), {}, {});
+    const intuition = needs.find((n) => n.stat === "intuition")!;
+    expect(intuition.archetypeGap).toBe(115 - 100);
+    const core = needs.find((n) => n.stat === "velocity")!;
+    expect(intuition.combinedScore).toBeLessThan(core.combinedScore);
   });
 });
 

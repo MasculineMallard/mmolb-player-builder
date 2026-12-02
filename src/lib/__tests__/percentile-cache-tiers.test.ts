@@ -14,10 +14,13 @@ vi.mock("fs", () => ({
   mkdirSync: vi.fn(),
 }));
 
-function cacheJson(tiersVersion?: string): string {
+const TABLE = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50].map((pct) => ({ pct, value: pct / 100 }));
+
+function cacheJson(tiersVersion?: string, computedAt = "2026-12-01T00:00:00.000Z"): string {
   return JSON.stringify({
-    batting: {}, pitching: {}, attributes: {},
-    computedAt: "2026-12-01T00:00:00.000Z",
+    batting: { OPS: TABLE }, pitching: { ERA: TABLE },
+    attributes: { BATTER_ATTR: TABLE, PITCHER_ATTR: TABLE },
+    computedAt,
     playerCount: { batters: 0, pitchers: 0, attrSampled: 0 },
     ...(tiersVersion !== undefined ? { tiersVersion } : {}),
   });
@@ -55,18 +58,71 @@ describe("isCacheForCurrentTiers", () => {
 });
 
 describe("percentile disk cache loader", () => {
-  it("ignores a disk cache built under other tiers, and says why", async () => {
+  it("keeps batting/pitching but drops the attribute tables of a cache built under other tiers, and says why", async () => {
     disk.contents = cacheJson();
     const { getCachedPercentiles } = await freshBuilder();
-    expect(getCachedPercentiles().source).toBe("none");
+    const got = getCachedPercentiles();
+    expect(got.source).toBe("live");
+    if (got.source !== "live") return;
+    expect(got.batting.OPS).toEqual(TABLE);
+    expect(got.pitching.ERA).toEqual(TABLE);
+    expect(got.attributes).toEqual({});
     const logged = vi.mocked(console.log).mock.calls.map((c) => String(c[0]));
-    expect(logged.some((m) => m.includes("Ignoring disk cache") && m.includes(STAT_TIERS_VERSION))).toBe(true);
+    expect(logged.some((m) => m.includes("Dropping disk cache attribute tables") && m.includes(STAT_TIERS_VERSION))).toBe(true);
   });
 
-  it("loads a disk cache built under the current tiers", async () => {
+  it("loads a disk cache built under the current tiers, attribute tables included", async () => {
     disk.contents = cacheJson(STAT_TIERS_VERSION);
     const { getCachedPercentiles } = await freshBuilder();
     const got = getCachedPercentiles();
     expect(got.source).toBe("live");
+    if (got.source !== "live") return;
+    expect(got.attributes.PITCHER_ATTR).toEqual(TABLE);
+  });
+});
+
+describe("startup refresh (production scheduler)", () => {
+  const NOW = "2026-12-01T01:00:00.000Z"; // one hour after the cache was computed
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(NOW));
+    vi.stubEnv("NODE_ENV", "production");
+    // Every fetch fails fast, so the refresh only shows up as a call to the state URL.
+    fetchMock = vi.fn(async () => { throw new Error("offline"); });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  const stateFetched = () => fetchMock.mock.calls.some((c) => String(c[0]).includes("/api/state"));
+
+  it("refreshes on startup when the fresh cache was built under other tiers", async () => {
+    disk.contents = cacheJson("s15-old");
+    const { startPercentileScheduler } = await freshBuilder();
+    startPercentileScheduler();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(stateFetched()).toBe(true);
+  });
+
+  it("does not refresh on startup when the fresh cache matches the current tiers", async () => {
+    disk.contents = cacheJson(STAT_TIERS_VERSION);
+    const { startPercentileScheduler } = await freshBuilder();
+    startPercentileScheduler();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(stateFetched()).toBe(false);
+  });
+
+  it("refreshes on startup when there is no cache", async () => {
+    const { startPercentileScheduler } = await freshBuilder();
+    startPercentileScheduler();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(stateFetched()).toBe(true);
   });
 });

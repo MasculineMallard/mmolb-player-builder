@@ -352,7 +352,9 @@ export function PlayerContent({ player: rawPlayer, playerType, onChangePlayer, s
           recommendations={hasArchetype ? recommendations : undefined}
           onTargetOverride={hasArchetype ? handleTargetOverride : undefined}
           onResetTargets={hasArchetype ? handleResetTargets : undefined}
-          hasOverrides={Object.keys(targetOverrides).length > 0}
+          // Only overrides on stats in the current build count (a saved Intuition target is
+          // left over, not applied, once the arsenal drops below the pitch-type cutoff).
+          hasOverrides={Object.keys(targetOverrides).some((stat) => highlightStats.includes(stat))}
           extraColumn={
             showPitchArsenal ? (
               <PitchArsenal pitches={player.pitches} advice={pitchAdvice} inline />

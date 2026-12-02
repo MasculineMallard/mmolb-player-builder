@@ -291,7 +291,7 @@
       "velocity": 0.08
     },
     "recommended_pitches": ["st", "kc", "fs", "cu", "fc", "sl", "ch", "si", "ff"],
-    "pitch_reasoning": "Every pitch type counts: Intuition's lift on all your attributes grows with each pitch you know, so the more of the nine you carry, the better this build fits. Among them, S17 data favor the sweeper, knuckle-curve and splitter (about 0.2 fewer runs per 27 outs each) and the curveball for strikeouts. The four-seamer, sinker and changeup cost some runs on their own but still add to the pitch count Intuition rewards.",
+    "pitch_reasoning": "Every pitch type counts: Intuition's lift on all your attributes grows with each pitch you know, so pitch fit here is how many pitch types you carry out of six, the most a pitcher holds (4 = 67%, 5 = 83%, 6 = 100%); any of the nine counts. Among them, S17 data favor the sweeper, knuckle-curve and splitter (about 0.2 fewer runs per 27 outs each) and the curveball for strikeouts. The four-seamer, sinker and changeup cost some runs on their own but still add to the pitch count Intuition rewards.",
     "recommended_greater_boons": ["Strong Starter", "Iron Will"],
     "recommended_lesser_boons": ["Meteor", "Softballer", "Director"],
     "equipment_priority": ["head", "body"],

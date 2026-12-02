@@ -51,7 +51,7 @@ Sinker; Cutter is never MAIN.
 | knuckleball_artist | stuff, rotation, deception | **presence✎**, control, guts | velocity, persuasion, intuition | +presence to secondary |
 | guts_monster | guts, rotation, **presence✎** | velocity, control, stamina | accuracy, deception, intuition | +presence; keep guts identity |
 | fastball_command | velocity, control, **presence✎** | accuracy, rotation, guts | deception, defiance, intuition | +presence; accuracy→sec |
-| arsenal_sage (S17, added 2026-12-02; shown only to pitchers with 4+ pitch types) | intuition, presence, control | stuff, rotation, velocity | defiance, persuasion, guts | new archetype from the S17 Intuition sweep; recommended pitches: all nine (more pitch types raise Intuition's payoff) |
+| arsenal_sage (S17, added 2026-12-02; shown only to pitchers with 4+ pitch types) | intuition, presence, control | stuff, rotation, velocity | defiance, persuasion, guts | new archetype from the S17 Intuition sweep; recommended pitches: all nine (more pitch types raise Intuition's payoff); pitch fit = distinct pitch types out of 6 (4 = 67%, 5 = 83%, 6 = 100%; owner, 2026-12-02) |
 
 `recommended_pitches` stay as-is (already S15-consistent with the pitch matrix); flag if you want those re-derived too.
 

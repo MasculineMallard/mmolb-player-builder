@@ -184,12 +184,26 @@ export function ArchetypeSelect({
     return () => { cancelled = true; };
   }, [playerType]);
 
+  // Distinct pitch types: from the builder's prop, else the stored player (the shop passes none).
+  const pitchCount = useMemo(
+    () => pitchTypeCount(playerPitches ? playerPitches.map((name) => ({ name })) : player?.pitches),
+    [playerPitches, player?.pitches],
+  );
+
   // Restore archetype from per-player mapping, then fall back to global archetypeId
   useEffect(() => {
     if (Object.keys(archetypes).length === 0) return;
     const playerId = player?.mmolbPlayerId;
     const savedId = playerId ? playerArchetypes[playerId] : null;
     const restoreId = savedId ?? archetypeId;
+    // The last-used fallback never carries an Intuition build (Arsenal Sage) to a pitcher
+    // below the cutoff; only this player's own saved or shared pick opens it there.
+    if (savedId == null && restoreId && archetypes[restoreId]
+      && !isArchetypeAvailable(archetypes[restoreId], pitchCount)) {
+      setArchetypeId(null);
+      onArchetypeChange(null);
+      return;
+    }
     if (restoreId && restoreId !== "__custom" && archetypes[restoreId]) {
       if (restoreId !== archetypeId) setArchetypeId(restoreId);
       onArchetypeChange(archetypes[restoreId]);
@@ -225,11 +239,6 @@ export function ArchetypeSelect({
   const selectedArch = archetypeId === "__custom" ? customArch : archetypeId ? archetypes[archetypeId] : null;
   const selectedFitPct = selectedArch && player ? computeArchetypeFitPct(player.stats, selectedArch, player.level) : null;
 
-  // Distinct pitch types: from the builder's prop, else the stored player (the shop passes none).
-  const pitchCount = useMemo(
-    () => pitchTypeCount(playerPitches ? playerPitches.map((name) => ({ name })) : player?.pitches),
-    [playerPitches, player?.pitches],
-  );
   // Chips show Intuition when it joins the build at runtime (display only; fit stays as published).
   const chipArch = selectedArch ? withIntuitionSupport(selectedArch, playerType, pitchCount) : null;
 

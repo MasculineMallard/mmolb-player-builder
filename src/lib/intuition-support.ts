@@ -13,10 +13,14 @@ import type { PlayerRole } from "./evaluator-types";
 import type { Archetype } from "./types";
 
 const INTUITION = "intuition";
+/** Supporting weight on each scale: JSON archetypes (core 0.12) and custom builds (core 2.0). */
+const JSON_SUPPORT_WEIGHT = 0.08;
+const CUSTOM_SUPPORT_WEIGHT = 1.0;
 
 /**
  * Returns a NEW archetype with Intuition added as a supporting stat, weighted like the
  * archetype's lowest supporting stat (0.08 for JSON archetypes, 1.0 for custom builds).
+ * A build with no supporting stats gets the normal supporting weight for its scale.
  * Returns the input itself (no copy) for batters, pitchers under the cutoff, an empty
  * archetype, or one that already lists Intuition. Never mutates the input: archetype
  * objects are shared through the JSON cache.
@@ -34,10 +38,12 @@ export function withIntuitionSupport(
 
   const weights = archetype.stat_weights ?? {};
   // A listed stat with no weight entry counts as 1.0 in the advisor, so match that here.
-  const basis = secondary.length > 0
-    ? secondary.map((s) => weights[s] ?? 1.0)
-    : Object.values(weights);
-  const weight = basis.length > 0 ? Math.min(...basis) : 1.0;
+  // Core-only builds: core weights are not a supporting weight (custom core is 2.0), so use
+  // the scale's normal supporting weight instead.
+  const coreWeights = priority.map((s) => weights[s] ?? 1.0);
+  const weight = secondary.length > 0
+    ? Math.min(...secondary.map((s) => weights[s] ?? 1.0))
+    : Math.max(...coreWeights) >= 1 ? CUSTOM_SUPPORT_WEIGHT : JSON_SUPPORT_WEIGHT;
 
   return {
     ...archetype,

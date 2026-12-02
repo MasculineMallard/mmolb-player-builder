@@ -130,4 +130,39 @@ describe("ArchetypeSelect Arsenal Sage gate (4+ pitch types)", () => {
     await waitFor(() => expect(three.getByText("stamina")).toBeTruthy());
     expect(three.queryByText("intuition")).toBeNull();
   });
+
+  it("does not carry a last-used Arsenal Sage to a 3-pitch pitcher with no saved pick", async () => {
+    // Sage picked for a 5-pitch pitcher (p9), then a 3-pitch pitcher with no pick of their own loads.
+    seed("arsenal_sage", { p9: "arsenal_sage" });
+    const onChange = vi.fn();
+    const { container } = render(
+      <ArchetypeSelect playerType="pitcher" onArchetypeChange={onChange} playerPitches={["sl", "fs", "ch"]} />,
+    );
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(null));
+    expect(onChange).not.toHaveBeenCalledWith(archetypesData.arsenal_sage);
+    expect(usePlayerStore.getState().archetypeId).toBeNull();
+    await loaded(container);
+    expect(optionValues(container)).not.toContain("arsenal_sage");
+    expect(container.querySelector("select")!.value).toBe("");
+    expect(usePlayerStore.getState().playerArchetypes).toEqual({ p9: "arsenal_sage" });
+  });
+
+  it("still carries a last-used Arsenal Sage to a 4-pitch pitcher with no saved pick", async () => {
+    seed("arsenal_sage", { p9: "arsenal_sage" });
+    const onChange = vi.fn();
+    render(
+      <ArchetypeSelect playerType="pitcher" onArchetypeChange={onChange} playerPitches={["sl", "fs", "ch", "cu"]} />,
+    );
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(archetypesData.arsenal_sage));
+    expect(usePlayerStore.getState().archetypeId).toBe("arsenal_sage");
+  });
+
+  it("still carries any other last-used archetype to a 3-pitch pitcher", async () => {
+    seed("power_pitcher", {});
+    const onChange = vi.fn();
+    render(
+      <ArchetypeSelect playerType="pitcher" onArchetypeChange={onChange} playerPitches={["sl", "fs", "ch"]} />,
+    );
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(archetypesData.power_pitcher));
+  });
 });

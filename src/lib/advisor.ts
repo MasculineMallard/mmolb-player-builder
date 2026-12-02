@@ -34,9 +34,10 @@ export function recommendStatPriorities(
   const editedTargets = archetype.stat_targets ?? {};
 
   const statWeights = archetype.stat_weights ?? {};
-  const { corePer, supportPer } = calculateStatTargets(archetype);
+  const { corePer, supportPer, runtimeSupportPer } = calculateStatTargets(archetype);
   const prioritySet = new Set(priorityStats);
   const secondarySet = new Set(secondaryStats);
+  const runtimeSet = new Set(archetype.runtime_secondary_stats ?? []);
   const recommendations: StatRecommendation[] = [];
   const seen = new Set<string>();
 
@@ -52,7 +53,7 @@ export function recommendStatPriorities(
     } else if (prioritySet.has(statName)) {
       target = corePer;
     } else if (secondarySet.has(statName)) {
-      target = supportPer;
+      target = runtimeSet.has(statName) ? runtimeSupportPer : supportPer;
     } else {
       target = 100;
     }

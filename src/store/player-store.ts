@@ -303,14 +303,32 @@ export const usePlayerStore = create<PlayerStore>()(
             set({ loading: false });
             return;
           }
+          const cleanup = forgetRecomposedBuild(get(), player);
+          // A shared link's archetype outranks the recompose cleanup, and is saved as this
+          // player's pick so the dropdown restores it like one (the Arsenal Sage gate only
+          // opens for a player's own pick, never the last-used fallback).
+          const playerId = player.mmolbPlayerId;
+          const linked = requestedArchetypeId
+            ? {
+                archetypeId: requestedArchetypeId,
+                playerArchetypes: {
+                  ...(cleanup.playerArchetypes ?? get().playerArchetypes),
+                  [playerId]: requestedArchetypeId,
+                },
+                playerBuildStamps: stampPiece(
+                  { player, playerBuildStamps: cleanup.playerBuildStamps ?? get().playerBuildStamps },
+                  playerId,
+                  playerId,
+                ),
+              }
+            : {};
           set({
             player,
             loading: false,
             error: null,
             recentPlayers: addToRecent(get().recentPlayers, player),
-            ...forgetRecomposedBuild(get(), player),
-            // A shared link's archetype outranks the recompose cleanup above.
-            ...(requestedArchetypeId ? { archetypeId: requestedArchetypeId } : {}),
+            ...cleanup,
+            ...linked,
           });
         } catch (e) {
           if (isAbortError(e)) {

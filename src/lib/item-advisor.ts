@@ -166,9 +166,10 @@ export function analyzeStatNeeds(
   positionDefense: PositionDefenseMap,
   boonMultipliers: Record<string, number>,
 ): StatNeed[] {
-  const { corePer, supportPer } = calculateStatTargets(archetype);
+  const { corePer, supportPer, runtimeSupportPer } = calculateStatTargets(archetype);
   const prioritySet = new Set(archetype.priority_stats ?? []);
   const secondarySet = new Set(archetype.secondary_stats ?? []);
+  const runtimeSet = new Set(archetype.runtime_secondary_stats ?? []);
   const editedTargets = archetype.stat_targets ?? {};
 
   // Defense data for this position. Strip a trailing index ("SS1" -> "SS") so
@@ -207,7 +208,7 @@ export function analyzeStatNeeds(
       archetypeTarget = corePer;
       archetypeWeight = 0.12;
     } else if (secondarySet.has(stat)) {
-      archetypeTarget = supportPer;
+      archetypeTarget = runtimeSet.has(stat) ? runtimeSupportPer : supportPer;
       archetypeWeight = 0.08;
     }
     const archetypeGap = Math.max(archetypeTarget - current, 0);

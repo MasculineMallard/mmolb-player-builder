@@ -23,19 +23,25 @@ function ownSecondaryStats(archetype: Archetype): string[] {
  * Single source of truth for target allocation math.
  * No stat cap in S11; targets are bounded only by TOTAL_PRIMARY_POINTS.
  * The 30% pool is split over the archetype's own supporting stats only; a stat
- * added at runtime gets the same supportPer on top instead of shrinking the others.
+ * added at runtime gets runtimeSupportPer on top instead of shrinking the others.
+ * runtimeSupportPer is the normal 3-supporting-stat share (115), or the own share
+ * when the build lists more than 3, so a build with 0-2 supporting stats never
+ * gives the runtime stat a 172-345 target.
  */
 export function calculateStatTargets(archetype: Archetype): {
   corePer: number;
   supportPer: number;
+  runtimeSupportPer: number;
 } {
   const nCore = Math.max((archetype.priority_stats ?? []).length, 1);
-  const nSupport = Math.max(ownSecondaryStats(archetype).length, 1);
+  const nOwnSupport = ownSecondaryStats(archetype).length;
+  const nSupport = Math.max(nOwnSupport, 1);
 
   const corePer = Math.floor((TOTAL_PRIMARY_POINTS * 0.5) / nCore);
   const supportPer = Math.floor((TOTAL_PRIMARY_POINTS * 0.3) / nSupport);
+  const runtimeSupportPer = Math.floor((TOTAL_PRIMARY_POINTS * 0.3) / Math.max(nOwnSupport, 3));
 
-  return { corePer, supportPer };
+  return { corePer, supportPer, runtimeSupportPer };
 }
 
 /**

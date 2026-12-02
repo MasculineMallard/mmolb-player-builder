@@ -72,13 +72,21 @@ describe("calculateStatTargets", () => {
     const injected = withIntuitionSupport(pitcherArch, "pitcher", 4);
     expect(injected.secondary_stats).toHaveLength(4);
     // 3 own supporting stats: floor(1150 * 0.3 / 3) = 115, not floor(345 / 4) = 86
-    expect(calculateStatTargets(injected)).toEqual({ corePer: 191, supportPer: 115 });
-    expect(calculateStatTargets(pitcherArch)).toEqual({ corePer: 191, supportPer: 115 });
+    expect(calculateStatTargets(injected)).toEqual({ corePer: 191, supportPer: 115, runtimeSupportPer: 115 });
+    expect(calculateStatTargets(pitcherArch)).toEqual({ corePer: 191, supportPer: 115, runtimeSupportPer: 115 });
   });
 
   it("still splits the pool over 4 supporting stats when the archetype itself lists 4", () => {
     const fourOwn: Archetype = { ...pitcherArch, secondary_stats: ["control", "stuff", "stamina", "intuition"] };
     expect(calculateStatTargets(fourOwn).supportPer).toBe(86);
+  });
+
+  it("sizes a runtime stat at 115 when the build lists 0-2 supporting stats, the own share above 3", () => {
+    const core = { ...pitcherArch, stat_weights: { velocity: 2, rotation: 2, presence: 2 } };
+    expect(calculateStatTargets({ ...core, secondary_stats: [] }).runtimeSupportPer).toBe(115);
+    expect(calculateStatTargets({ ...core, secondary_stats: ["guts"] }).runtimeSupportPer).toBe(115);
+    expect(calculateStatTargets({ ...core, secondary_stats: ["guts", "stuff"] }).runtimeSupportPer).toBe(115);
+    expect(calculateStatTargets({ ...core, secondary_stats: ["guts", "stuff", "control", "stamina"] }).runtimeSupportPer).toBe(86);
   });
 });
 

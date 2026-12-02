@@ -51,14 +51,16 @@ function loadFromDisk(): PercentileCache | null {
     const raw = readFileSync(CACHE_FILE, "utf-8");
     const data: PercentileCache = JSON.parse(raw);
     if (!isCacheForCurrentTiers(data)) {
-      // Readers re-check disk on every call while nothing is cached; log the first time only.
+      // Only the attribute tables depend on the tiers: keep batting/pitching, drop the
+      // attribute tables (scoring falls back to /0.85) until the startup refresh rebuilds
+      // them. The old stamp stays so the scheduler knows to refresh. Log once per process.
       if (!loggedStaleTiers) {
         loggedStaleTiers = true;
         console.log(
-          `[percentiles] Ignoring disk cache: built under tiers ${data.tiersVersion ?? "(none)"}, current is ${STAT_TIERS_VERSION}`,
+          `[percentiles] Dropping disk cache attribute tables: built under tiers ${data.tiersVersion ?? "(none)"}, current is ${STAT_TIERS_VERSION}`,
         );
       }
-      return null;
+      data.attributes = {};
     }
     if (data.batting && data.pitching && data.computedAt) return data;
   } catch (err) {
@@ -301,9 +303,10 @@ async function runRefresh(): Promise<void> {
     // SHARED computeAttributeRatio, with each pitcher's distinct pitch-type count so the
     // conditional Intuition tier applies, so the percentile table this builds
     // (BATTER_ATTR / PITCHER_ATTR) always matches the tiers the app scores against — no
-    // third copy to drift. Each cache is stamped with STAT_TIERS_VERSION and the disk
-    // loader ignores a cache with another stamp, so a tier change rebuilds this table on
-    // the first boot after deploy instead of scoring against stale tiers (blocker #3).
+    // third copy to drift. Each cache is stamped with STAT_TIERS_VERSION; the disk loader
+    // drops the attribute tables of a cache with another stamp and the scheduler refreshes
+    // on startup, so a tier change rebuilds this table on the first boot after deploy
+    // instead of scoring against stale tiers (blocker #3).
     const batterAttrQualities: number[] = [];
     const pitcherAttrQualities: number[] = [];
 
@@ -441,8 +444,11 @@ export function startPercentileScheduler(): void {
 
   const REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
   const cacheAge = cached ? Date.now() - new Date(cached.computedAt).getTime() : Infinity;
-  if (cacheAge > REFRESH_INTERVAL_MS) {
-    console.log("[percentiles] Cache stale or missing, auto-refreshing on startup...");
+  const oldTiers = cached !== null && !isCacheForCurrentTiers(cached);
+  if (cacheAge > REFRESH_INTERVAL_MS || oldTiers) {
+    console.log(oldTiers
+      ? "[percentiles] Cache built under old stat tiers, auto-refreshing on startup..."
+      : "[percentiles] Cache stale or missing, auto-refreshing on startup...");
     setTimeout(() => { if (!isRefreshing) { isRefreshing = true; void runRefresh(); } }, 5000);
   }
   setInterval(() => {
