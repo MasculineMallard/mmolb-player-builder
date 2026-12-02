@@ -74,6 +74,9 @@ function tierWeight(tier: number | undefined): number {
   return 1.0; // T2 or unknown
 }
 
+/** Most pitch types a pitcher carries in S17 (live probe and mmoldb sweep, 2026-12-02). */
+const MAX_PITCH_TYPES = 6;
+
 /**
  * Compute how well a player's current pitches match an archetype's recommendations.
  * Returns 0-100 percentage, or null if the archetype has no recommended pitches.
@@ -87,6 +90,12 @@ export function computePitchFitPct(
   if (!recommended || recommended.length === 0) return null;
 
   const playerSet = new Set(playerPitchNames);
+  // Intuition builds (Arsenal Sage) reward arsenal size, not particular pitches (owner,
+  // 2026-12-02): fit = pitch types known out of the most a pitcher can carry (4 = 67%, 6 = 100%).
+  if (archetype.intuition_build) {
+    const known = pitchTypeCount(playerPitchNames.map((name) => ({ name })));
+    return Math.round(Math.min(1, known / MAX_PITCH_TYPES) * 100);
+  }
   let matched = 0;
   let total = 0;
 

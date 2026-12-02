@@ -37,7 +37,10 @@ describe("rankArsenalArchetypes (PR-D arsenal-first ranking)", () => {
     const four = rankArsenalArchetypes(archetypes, stats, ["st", "kc", "fs", "cu"], {}, 30);
     const sage = four.find((r) => r.key === "arsenal_sage");
     expect(sage).toBeDefined();
-    // all nine pitch types recommended, unweighted here (no pitch-type data): 4/9
-    expect(sage!.pitchFit).toBe(44);
+    // Sage's pitch fit counts arsenal size out of 6 (owner, 2026-12-02): 4 pitch types = 67
+    expect(sage!.pitchFit).toBe(67);
+
+    const six = rankArsenalArchetypes(archetypes, stats, ["st", "kc", "fs", "cu", "fc", "sl"], {}, 30);
+    expect(six.find((r) => r.key === "arsenal_sage")!.pitchFit).toBe(100);
   });
 });
