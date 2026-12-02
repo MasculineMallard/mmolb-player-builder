@@ -62,3 +62,72 @@ describe("ArchetypeSelect restore on load", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe("ArchetypeSelect Arsenal Sage gate (4+ pitch types)", () => {
+  const optionValues = (container: HTMLElement) =>
+    [...container.querySelectorAll("option")].map((o) => o.getAttribute("value"));
+  const loaded = (container: HTMLElement) =>
+    waitFor(() => expect(container.querySelectorAll("option").length).toBeGreaterThan(2));
+
+  it("hides Arsenal Sage from a 3-pitch pitcher", async () => {
+    seed(null, {});
+    const { container } = render(
+      <ArchetypeSelect playerType="pitcher" onArchetypeChange={vi.fn()} playerPitches={["sl", "fs", "ch"]} />,
+    );
+    await loaded(container);
+    expect(optionValues(container)).not.toContain("arsenal_sage");
+    expect(optionValues(container)).toContain("power_pitcher");
+  });
+
+  it("shows Arsenal Sage to a 4-pitch pitcher", async () => {
+    seed(null, {});
+    const { container } = render(
+      <ArchetypeSelect playerType="pitcher" onArchetypeChange={vi.fn()} playerPitches={["sl", "fs", "ch", "cu"]} />,
+    );
+    await loaded(container);
+    expect(optionValues(container)).toContain("arsenal_sage");
+  });
+
+  it("reads the stored player's pitches when no playerPitches prop is given (shop)", async () => {
+    act(() => {
+      usePlayerStore.setState({
+        player: { ...marilyn, pitches: ["sl", "fs", "ch", "cu"].map((name) => ({ name, frequency: 0.25 })) },
+        archetypeId: null,
+        playerArchetypes: {},
+      });
+    });
+    const { container } = render(<ArchetypeSelect playerType="pitcher" onArchetypeChange={vi.fn()} />);
+    await loaded(container);
+    expect(optionValues(container)).toContain("arsenal_sage");
+  });
+
+  it("keeps a restored Arsenal Sage pick listed and selected for a 3-pitch pitcher", async () => {
+    seed(null, { p1: "arsenal_sage" });
+    const onChange = vi.fn();
+    const { container } = render(
+      <ArchetypeSelect playerType="pitcher" onArchetypeChange={onChange} playerPitches={["sl", "fs", "ch"]} />,
+    );
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(archetypesData.arsenal_sage));
+    expect(usePlayerStore.getState().archetypeId).toBe("arsenal_sage");
+    expect(optionValues(container)).toContain("arsenal_sage");
+    expect(container.querySelector("select")!.value).toBe("arsenal_sage");
+  });
+
+  it("shows an Intuition chip under the dropdown for a 4-pitch pitcher's pick, not a 3-pitch one's", async () => {
+    seed(null, { p1: "power_pitcher" });
+    const four = render(
+      <ArchetypeSelect playerType="pitcher" onArchetypeChange={vi.fn()} playerPitches={["sl", "fs", "ch", "cu"]} />,
+    );
+    await waitFor(() => expect(four.getByText("intuition")).toBeTruthy());
+    expect(four.getByText("stamina")).toBeTruthy();
+    four.unmount();
+
+    seed(null, { p1: "power_pitcher" });
+    const three = render(
+      <ArchetypeSelect playerType="pitcher" onArchetypeChange={vi.fn()} playerPitches={["sl", "fs", "ch"]} />,
+    );
+    await loaded(three.container);
+    await waitFor(() => expect(three.getByText("stamina")).toBeTruthy());
+    expect(three.queryByText("intuition")).toBeNull();
+  });
+});

@@ -1,6 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { calculateStatTargets } from "../optimizer";
+import { calculateStatTargets, computeArchetypeFitPct } from "../optimizer";
+import { withIntuitionSupport } from "../intuition-support";
 import type { Archetype } from "../types";
+
+const pitcherArch: Archetype = {
+  name: "Power Pitcher",
+  description: "",
+  priority_stats: ["velocity", "rotation", "presence"],
+  secondary_stats: ["control", "stuff", "stamina"],
+  stat_weights: { velocity: 0.12, rotation: 0.12, presence: 0.12, control: 0.08, stuff: 0.08, stamina: 0.08 },
+};
 
 describe("calculateStatTargets", () => {
   it("returns correct targets for 3 priority / 3 secondary", () => {
@@ -57,5 +66,37 @@ describe("calculateStatTargets", () => {
     const { supportPer } = calculateStatTargets(arch);
     // floor(1150 * 0.3 / 1) = 345
     expect(supportPer).toBe(345);
+  });
+
+  it("sizes a runtime-added supporting stat on top of the archetype's own (4+ pitch Intuition)", () => {
+    const injected = withIntuitionSupport(pitcherArch, "pitcher", 4);
+    expect(injected.secondary_stats).toHaveLength(4);
+    // 3 own supporting stats: floor(1150 * 0.3 / 3) = 115, not floor(345 / 4) = 86
+    expect(calculateStatTargets(injected)).toEqual({ corePer: 191, supportPer: 115 });
+    expect(calculateStatTargets(pitcherArch)).toEqual({ corePer: 191, supportPer: 115 });
+  });
+
+  it("still splits the pool over 4 supporting stats when the archetype itself lists 4", () => {
+    const fourOwn: Archetype = { ...pitcherArch, secondary_stats: ["control", "stuff", "stamina", "intuition"] };
+    expect(calculateStatTargets(fourOwn).supportPer).toBe(86);
+  });
+});
+
+describe("computeArchetypeFitPct ignores runtime-added stats", () => {
+  const statLines: Record<string, number>[] = [
+    {},
+    { velocity: 300, rotation: 250, presence: 200, control: 150, stuff: 120, stamina: 90, intuition: 400 },
+    { velocity: 80, control: 300, intuition: 0 },
+    { intuition: 900 },
+  ];
+
+  it("gives the same % for an archetype and its Intuition-supported version", () => {
+    const injected = withIntuitionSupport(pitcherArch, "pitcher", 6);
+    expect(injected.stat_weights.intuition).toBe(0.08);
+    for (const stats of statLines) {
+      for (const level of [1, 12, 30]) {
+        expect(computeArchetypeFitPct(stats, injected, level)).toBe(computeArchetypeFitPct(stats, pitcherArch, level));
+      }
+    }
   });
 });

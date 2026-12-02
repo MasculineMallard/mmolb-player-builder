@@ -27,4 +27,17 @@ describe("rankArsenalArchetypes (PR-D arsenal-first ranking)", () => {
     expect(ranked[0].pitchFit).toBe(100);
     expect(ranked[0].key).toBe("groundball_machine");
   });
+
+  it("leaves Arsenal Sage out below 4 pitch types and ranks it at 4+", () => {
+    const stats = { intuition: 300, presence: 300, control: 300 };
+    const three = rankArsenalArchetypes(archetypes, stats, ["st", "kc", "fs"], {}, 30);
+    expect(three.map((r) => r.key)).not.toContain("arsenal_sage");
+    expect(three).toHaveLength(Object.keys(archetypes).length - 1);
+
+    const four = rankArsenalArchetypes(archetypes, stats, ["st", "kc", "fs", "cu"], {}, 30);
+    const sage = four.find((r) => r.key === "arsenal_sage");
+    expect(sage).toBeDefined();
+    // all nine pitch types recommended, unweighted here (no pitch-type data): 4/9
+    expect(sage!.pitchFit).toBe(44);
+  });
 });

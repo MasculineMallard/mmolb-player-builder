@@ -9,8 +9,9 @@ import { ArchetypeSelect } from "@/components/builder/ArchetypeSelect";
 import { PlayerHeader } from "@/components/builder/PlayerHeader";
 import { LoadingSkeleton } from "@/components/builder/LoadingSkeleton";
 import { PITCHER_POSITIONS, ITEM_TIERS } from "@/lib/constants";
-import { loadPositionDefense } from "@/lib/evaluator-data";
+import { loadPositionDefense, pitchTypeCount } from "@/lib/evaluator-data";
 import type { PositionDefenseMap } from "@/lib/evaluator-data";
+import { withIntuitionSupport } from "@/lib/intuition-support";
 import type { Archetype } from "@/lib/types";
 import { useModifierLookup } from "@/hooks/use-modifier-lookup";
 import { useBoonEmojis } from "@/hooks/use-boon-emojis";
@@ -127,20 +128,28 @@ export function ShopView({ forcePlayerType, toolName = "Super Slugger Sartoria",
     );
   }, [boonLookup, player]);
 
+  // Intuition joins the picked archetype as a supporting stat at or above the pitch-type cutoff.
+  // Role is the shop's own type, so /shop (always batter archetypes) never adds it.
+  const pitchCount = useMemo(() => pitchTypeCount(player?.pitches), [player?.pitches]);
+  const effectiveArchetype = useMemo(
+    () => archetype ? withIntuitionSupport(archetype, playerType, pitchCount) : null,
+    [archetype, playerType, pitchCount],
+  );
+
   const statNeeds = useMemo(() => {
-    if (!effectivePlayer || !archetype || modifierSourceStatus === "loading") return [];
+    if (!effectivePlayer || !effectiveArchetype || modifierSourceStatus === "loading") return [];
     return analyzeStatNeeds(
       { ...effectivePlayer, stats: effectAdjustedStats },
-      archetype,
+      effectiveArchetype,
       posDefense,
       boonMultipliers,
     );
-  }, [effectivePlayer, archetype, modifierSourceStatus, effectAdjustedStats, posDefense, boonMultipliers]);
+  }, [effectivePlayer, effectiveArchetype, modifierSourceStatus, effectAdjustedStats, posDefense, boonMultipliers]);
 
   const recommendations = useMemo<SlotRecommendation[]>(() => {
-    if (statNeeds.length === 0 || !slotData || !archetype) return [];
-    return recommendItems(statNeeds, slotData, archetype, playerType);
-  }, [statNeeds, slotData, archetype, playerType]);
+    if (statNeeds.length === 0 || !slotData || !effectiveArchetype) return [];
+    return recommendItems(statNeeds, slotData, effectiveArchetype, playerType);
+  }, [statNeeds, slotData, effectiveArchetype, playerType]);
 
 
   const handleArchetypeChange = useCallback((a: Archetype | null) => {
@@ -335,7 +344,7 @@ export function ShopView({ forcePlayerType, toolName = "Super Slugger Sartoria",
             data-testid="shop-results-panel"
             className="mx-auto flex w-full max-w-[1040px] min-w-0 flex-col space-y-2 2xl:grid 2xl:max-w-none 2xl:grid-cols-[408px_560px] 2xl:items-start 2xl:gap-4 2xl:space-y-0"
           >
-            {archetype && recommendations.length > 0 && (
+            {effectiveArchetype && recommendations.length > 0 && (
               <>
                 <div className="order-1 2xl:order-2">
                   <PlayerEquipmentGraphic
@@ -355,7 +364,7 @@ export function ShopView({ forcePlayerType, toolName = "Super Slugger Sartoria",
                     boonMultipliers={boonMultipliers}
                     flatMax={selectedTier.flatMax}
                     pctMax={selectedTier.pctMax}
-                    archetype={archetype}
+                    archetype={effectiveArchetype}
                     playerType={playerType}
                   />
                 </div>

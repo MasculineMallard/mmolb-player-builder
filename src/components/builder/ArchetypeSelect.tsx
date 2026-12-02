@@ -6,6 +6,8 @@ import { isAbortError } from "@/lib/utils";
 import { createJsonCache, isNonArrayObject } from "@/lib/json-cache";
 import { STAT_CATEGORIES } from "@/lib/constants";
 import { computePitchFitPct, computeArchetypeFitPct } from "@/lib/optimizer";
+import { pitchTypeCount } from "@/lib/evaluator-data";
+import { isArchetypeAvailable, withIntuitionSupport } from "@/lib/intuition-support";
 import type { Archetype, PitchTypesMap } from "@/lib/types";
 
 interface ArchetypeSelectProps {
@@ -223,26 +225,43 @@ export function ArchetypeSelect({
   const selectedArch = archetypeId === "__custom" ? customArch : archetypeId ? archetypes[archetypeId] : null;
   const selectedFitPct = selectedArch && player ? computeArchetypeFitPct(player.stats, selectedArch, player.level) : null;
 
+  // Distinct pitch types: from the builder's prop, else the stored player (the shop passes none).
+  const pitchCount = useMemo(
+    () => pitchTypeCount(playerPitches ? playerPitches.map((name) => ({ name })) : player?.pitches),
+    [playerPitches, player?.pitches],
+  );
+  // Chips show Intuition when it joins the build at runtime (display only; fit stays as published).
+  const chipArch = selectedArch ? withIntuitionSupport(selectedArch, playerType, pitchCount) : null;
+
+  // Intuition builds are listed only at or above the pitch-type cutoff. The current pick
+  // always stays listed so a restored or shared pick still shows as selected.
+  const visibleEntries = useMemo(
+    () => Object.entries(archetypes).filter(
+      ([key, arch]) => key === archetypeId || isArchetypeAvailable(arch, pitchCount),
+    ),
+    [archetypes, archetypeId, pitchCount],
+  );
+
   // Compute fit % for each archetype for dropdown display
   const fitPcts = useMemo(() => {
-    if (!player || Object.keys(archetypes).length === 0) return new Map<string, number>();
+    if (!player || visibleEntries.length === 0) return new Map<string, number>();
     const map = new Map<string, number>();
-    for (const [key, arch] of Object.entries(archetypes)) {
+    for (const [key, arch] of visibleEntries) {
       map.set(key, computeArchetypeFitPct(player.stats, arch, player.level));
     }
     return map;
-  }, [player, archetypes]);
+  }, [player, visibleEntries]);
 
   // Compute pitch fit % for each archetype
   const pitchFitPcts = useMemo(() => {
-    if (!playerPitches?.length || !pitchTypes || Object.keys(archetypes).length === 0)
+    if (!playerPitches?.length || !pitchTypes || visibleEntries.length === 0)
       return new Map<string, number | null>();
     const map = new Map<string, number | null>();
-    for (const [key, arch] of Object.entries(archetypes)) {
+    for (const [key, arch] of visibleEntries) {
       map.set(key, computePitchFitPct(playerPitches, arch, pitchTypes));
     }
     return map;
-  }, [playerPitches, pitchTypes, archetypes]);
+  }, [playerPitches, pitchTypes, visibleEntries]);
 
   const selectedPitchFitPct = selectedArch && playerPitches?.length && pitchTypes
     ? computePitchFitPct(playerPitches, selectedArch, pitchTypes)
@@ -250,10 +269,9 @@ export function ArchetypeSelect({
 
   // Order the dropdown best-fit-first once a player is loaded (else keep JSON order).
   const sortedEntries = useMemo(() => {
-    const entries = Object.entries(archetypes);
-    if (!player || entries.length === 0) return entries;
-    return sortArchetypeEntries(entries, fitPcts, pitchFitPcts, playerType);
-  }, [archetypes, fitPcts, pitchFitPcts, player, playerType]);
+    if (!player || visibleEntries.length === 0) return visibleEntries;
+    return sortArchetypeEntries(visibleEntries, fitPcts, pitchFitPcts, playerType);
+  }, [visibleEntries, fitPcts, pitchFitPcts, player, playerType]);
 
   return (
     <div className="bg-card border border-border rounded-lg px-3 py-2">
@@ -302,7 +320,7 @@ export function ArchetypeSelect({
       {selectedArch && (
         <div className="mt-2">
           <div className="flex gap-1.5 flex-wrap mb-1.5">
-            {selectedArch.priority_stats?.slice(0, 4).map((stat) => (
+            {chipArch?.priority_stats?.slice(0, 4).map((stat) => (
               <span
                 key={stat}
                 className="text-sm bg-primary/15 text-primary px-2 py-0.5 rounded capitalize font-medium"
@@ -310,7 +328,7 @@ export function ArchetypeSelect({
                 {stat}
               </span>
             ))}
-            {selectedArch.secondary_stats?.map((stat) => (
+            {chipArch?.secondary_stats?.map((stat) => (
               <span
                 key={stat}
                 className="text-sm bg-muted text-foreground px-2 py-0.5 rounded capitalize"

@@ -24,6 +24,7 @@ import { EMPTY_ARCHETYPE, STAT_CATEGORIES } from "@/lib/constants";
 import { usePitchTypes } from "@/hooks/use-pitch-types";
 import { usePlayerStore } from "@/store/player-store";
 import { loadPositionDefense, pitchTypeCount } from "@/lib/evaluator-data";
+import { withIntuitionSupport } from "@/lib/intuition-support";
 import type { Archetype, PlayerData } from "@/lib/types";
 
 interface PlayerContentProps {
@@ -111,7 +112,15 @@ export function PlayerContent({ player: rawPlayer, playerType, onChangePlayer, s
     setArchetype(arch);
   }, [player.mmolbPlayerId]);
 
-  const activeArchetype = archetype ?? EMPTY_ARCHETYPE;
+  // Distinct pitch types: drives the conditional Intuition tier in boon scoring
+  // and Intuition as a runtime supporting stat
+  const pitchCount = useMemo(() => pitchTypeCount(player.pitches), [player.pitches]);
+  // Every planning panel reads the archetype through here, so dropdown picks, Arsenal-first
+  // picks, custom builds and refreshes all get Intuition support at or above the pitch-type cutoff.
+  const activeArchetype = useMemo(
+    () => archetype ? withIntuitionSupport(archetype, playerType, pitchCount) : EMPTY_ARCHETYPE,
+    [archetype, playerType, pitchCount],
+  );
   const hasArchetype = archetype !== null;
 
   // Custom target overrides are saved per player + archetype in the store, so a
@@ -179,8 +188,6 @@ export function PlayerContent({ player: rawPlayer, playerType, onChangePlayer, s
     ),
     [player.level, effectiveArchetype, player.lesserBoons, player.greaterBoons]
   );
-  // Distinct pitch types: drives the conditional Intuition tier in boon scoring
-  const pitchCount = useMemo(() => pitchTypeCount(player.pitches), [player.pitches]);
   // Score all boons for the boon advisor (based on actual stats, not archetype)
   const allScoredBoons = useMemo(
     () => boonList.length > 0

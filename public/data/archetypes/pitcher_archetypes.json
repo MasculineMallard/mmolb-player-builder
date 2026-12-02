@@ -274,5 +274,29 @@
     "equipment_priority": ["head", "body"],
     "equipment_affixes": ["velocity", "control", "presence"],
     "dump_stats": ["deception", "defiance", "intuition"]
+  },
+  "arsenal_sage": {
+    "name": "Arsenal Sage",
+    "emoji": "🔮",
+    "tagline": "Deep arsenal, every stat lifted",
+    "description": "Four to six pitch types turn Intuition into a lift on every attribute. Built on presence and control, with stuff and rotation behind them. Keep the arsenal wide: drop below four pitches and most of the Intuition payoff goes with it.",
+    "priority_stats": ["intuition", "presence", "control"],
+    "secondary_stats": ["stuff", "rotation", "velocity"],
+    "stat_weights": {
+      "intuition": 0.12,
+      "presence": 0.12,
+      "control": 0.12,
+      "stuff": 0.08,
+      "rotation": 0.08,
+      "velocity": 0.08
+    },
+    "recommended_pitches": ["st", "kc", "fs", "cu", "fc", "sl", "ch", "si", "ff"],
+    "pitch_reasoning": "Every pitch type counts: Intuition's lift on all your attributes grows with each pitch you know, so the more of the nine you carry, the better this build fits. Among them, S17 data favor the sweeper, knuckle-curve and splitter (about 0.2 fewer runs per 27 outs each) and the curveball for strikeouts. The four-seamer, sinker and changeup cost some runs on their own but still add to the pitch count Intuition rewards.",
+    "recommended_greater_boons": ["Strong Starter", "Iron Will"],
+    "recommended_lesser_boons": ["Meteor", "Softballer", "Director"],
+    "equipment_priority": ["head", "body"],
+    "equipment_affixes": ["intuition", "presence", "control"],
+    "dump_stats": ["defiance", "persuasion", "guts"],
+    "intuition_build": true
   }
 }

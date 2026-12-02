@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   calculatePitchEffectiveness,
   optimizePitchArsenal,
@@ -225,6 +227,57 @@ describe("optimizePitchArsenal", () => {
       expect(entry.name).toBeTruthy();
       expect(typeof entry.effectiveness).toBe("number");
       expect(entry.pitchType).toBeTruthy();
+    }
+  });
+});
+
+describe("optimizePitchArsenal keeps 4+ pitch arsenals at the Intuition cutoff", () => {
+  // Three recommended pitches on strong stats, three off-archetype pitches on weak ones.
+  // Effectiveness (primary only, x0.7): xa 21, xb 14, xc 7, all under the 50 removal line.
+  const archetype: Archetype = {
+    name: "Test",
+    description: "",
+    priority_stats: ["velocity"],
+    secondary_stats: ["control"],
+    stat_weights: { velocity: 0.12, control: 0.08 },
+    recommended_pitches: ["aa", "bb", "cc"],
+  };
+  const pitchTypes = {
+    aa: { name: "AA", priority_stats: ["velocity"] },
+    bb: { name: "BB", priority_stats: ["control"] },
+    cc: { name: "CC", priority_stats: ["rotation"] },
+    xa: { name: "XA", priority_stats: ["stuff"] },
+    xb: { name: "XB", priority_stats: ["deception"] },
+    xc: { name: "XC", priority_stats: ["guts"] },
+  };
+  const stats = { velocity: 800, control: 800, rotation: 800, stuff: 300, deception: 200, guts: 100 };
+
+  it("suggests no removal for a 4-pitch pitcher", () => {
+    const advice = optimizePitchArsenal(stats, ["aa", "bb", "xa", "xb"], archetype, pitchTypes);
+    expect(advice.remove).toEqual([]);
+    expect(advice.keep).toEqual(["aa", "bb", "xa", "xb"]);
+  });
+
+  it("suggests only the two weakest of three weak pitches for a 6-pitch pitcher", () => {
+    const advice = optimizePitchArsenal(stats, ["aa", "bb", "cc", "xa", "xb", "xc"], archetype, pitchTypes);
+    expect(advice.remove).toEqual(["xc", "xb"]);
+    expect(advice.keep).toEqual(["aa", "bb", "cc", "xa"]);
+  });
+
+  it("leaves a 3-pitch pitcher's advice unchanged (every weak off-archetype pitch)", () => {
+    const advice = optimizePitchArsenal(stats, ["aa", "xa", "xb"], archetype, pitchTypes);
+    expect(advice.remove).toEqual(["xa", "xb"]);
+    expect(advice.keep).toEqual(["aa"]);
+  });
+
+  it("never suggests a removal under Arsenal Sage (all nine pitch types recommended)", () => {
+    const realPitchTypes = JSON.parse(readFileSync(join(process.cwd(), "public/data/pitch_types.json"), "utf-8"));
+    const archetypes = JSON.parse(
+      readFileSync(join(process.cwd(), "public/data/archetypes/pitcher_archetypes.json"), "utf-8"),
+    ) as Record<string, Archetype>;
+    for (const arsenal of [["ff", "si", "ch"], ["ff", "si", "ch", "cu", "fc", "sl"]]) {
+      const advice = optimizePitchArsenal({}, arsenal, archetypes.arsenal_sage, realPitchTypes);
+      expect(advice.remove).toEqual([]);
     }
   });
 });

@@ -27,6 +27,7 @@ import {
 } from "./evaluator-data";
 import { calculatePrimaryPointsAtLevel, TOTAL_PRIMARY_POINTS, S11 } from "./mechanics";
 import { computeArchetypeFitPct } from "./optimizer";
+import { isArchetypeAvailable } from "./intuition-support";
 import { generateStructuredReasoning } from "./evaluator-reasoning";
 import { RECOMMENDATION_THRESHOLDS } from "./evaluator-types";
 import { PITCHER_POSITIONS, FIELDING_POSITIONS } from "./constants";
@@ -286,8 +287,11 @@ export function detectArchetype(
   let bestArch: Archetype | null = null;
 
   const level = player.level ?? 1;
+  const pitchCount = pitchTypeCount(player.pitches);
 
   for (const [key, arch] of Object.entries(archetypes)) {
+    // Intuition builds only match pitchers at or above the pitch-type cutoff
+    if (!isArchetypeAvailable(arch, pitchCount)) continue;
     const fitPct = computeArchetypeFitPct(player.stats, arch, level);
 
     if (fitPct > bestFitPct) {
