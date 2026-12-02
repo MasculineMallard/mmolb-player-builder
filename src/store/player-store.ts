@@ -38,9 +38,10 @@ interface PlayerStore {
   // Keyed by `${playerId}::${archetypeId}` -> { statName: target }
   playerTargetOverrides: Record<string, Record<string, number>>;
 
-  // Last seen birth stamp per player (playerId -> PlayerData.birthKey), used to
-  // spot a recompose: same ID, new player, so the saved build no longer applies.
-  playerBirthKeys: Record<string, string>;
+  // Last seen recompose time per player (playerId -> PlayerData.recomposedAt, or
+  // "never"), used to spot a recompose: same ID, new player, so the saved build
+  // no longer applies.
+  playerRecomposedAt: Record<string, string>;
 
   // Last loaded team roster (for quick switching)
   lastTeam: TeamSearchResult | null;
@@ -67,7 +68,7 @@ interface PlayerStore {
   clearCompare: () => void;
 
   // Async actions
-  importPlayer: (mmolbPlayerId: string) => Promise<void>;
+  importPlayer: (mmolbPlayerId: string, requestedArchetypeId?: string | null) => Promise<void>;
   refreshPlayer: () => Promise<void>;
   importComparePlayer: (mmolbPlayerId: string) => Promise<void>;
 }
@@ -97,33 +98,55 @@ function addToRecent(
 
 type SavedBuildState = Pick<
   PlayerStore,
-  "archetypeId" | "playerArchetypes" | "playerTargetOverrides" | "playerBirthKeys"
+  "archetypeId" | "playerArchetypes" | "playerTargetOverrides" | "playerRecomposedAt" | "recentPlayers"
 >;
+
+const NEVER_RECOMPOSED = "never";
 
 /**
  * Drop the archetype pick and custom targets saved for a player when a recompose
- * has replaced them under the same ID. A changed birth stamp means a recompose.
- * A player seen before stamps were stored falls back to the recomposed-this-season flag.
+ * has replaced them under the same ID since we last looked. Evidence, from the
+ * player's feed via PlayerData.recomposedAt:
+ * - a stored recompose time that has changed, or
+ * - no stored time yet (data saved before this existed), but the recent-players
+ *   list shows our last look came before the recompose.
+ * Anything less certain keeps the build: a wrong keep costs one re-pick, a wrong
+ * drop loses the user's work.
  */
 export function forgetRecomposedBuild(
   state: SavedBuildState,
   player: PlayerData,
 ): Partial<SavedBuildState> {
   const id = player.mmolbPlayerId;
-  const stamp = player.birthKey;
-  if (!stamp) return {};
-  const known = state.playerBirthKeys[id];
+  if (player.recomposedAt === undefined) return {};
+  const stamp = player.recomposedAt ?? NEVER_RECOMPOSED;
+  const known = state.playerRecomposedAt[id];
   if (known === stamp) return {};
+  // Never move backwards: a stale response (an older time, or none) keeps what we know.
+  if (known !== undefined && known !== NEVER_RECOMPOSED &&
+    (stamp === NEVER_RECOMPOSED || !(Date.parse(stamp) > Date.parse(known)))) return {};
 
-  const playerBirthKeys = { ...state.playerBirthKeys, [id]: stamp };
-  if (known === undefined && !player.recomped) return { playerBirthKeys };
+  const playerRecomposedAt = { ...state.playerRecomposedAt, [id]: stamp };
+  const lastViewedAt = state.recentPlayers.find((recent) => recent.mmolbPlayerId === id)?.viewedAt;
+  const recomposedSinceLastLook = stamp !== NEVER_RECOMPOSED && (
+    known !== undefined ||
+    (lastViewedAt !== undefined && lastViewedAt < Date.parse(stamp))
+  );
+  if (!recomposedSinceLastLook) return { playerRecomposedAt };
 
+  const droppedPick = state.playerArchetypes[id];
   const playerArchetypes = { ...state.playerArchetypes };
   delete playerArchetypes[id];
   const playerTargetOverrides = Object.fromEntries(
     Object.entries(state.playerTargetOverrides).filter(([key]) => !key.startsWith(`${id}::`)),
   );
-  return { playerBirthKeys, playerArchetypes, playerTargetOverrides, archetypeId: null };
+  return {
+    playerRecomposedAt,
+    playerArchetypes,
+    playerTargetOverrides,
+    // The dropdown falls back to the last-used archetype; clear it only when that is the dropped pick.
+    ...(droppedPick !== undefined && state.archetypeId === droppedPick ? { archetypeId: null } : {}),
+  };
 }
 
 async function fetchPlayer(
@@ -165,7 +188,7 @@ export const usePlayerStore = create<PlayerStore>()(
       playerArchetypes: {},
       playerPositionOverrides: {},
       playerTargetOverrides: {},
-      playerBirthKeys: {},
+      playerRecomposedAt: {},
       lastTeam: null,
       lastRoster: [],
       recentPlayers: [],
@@ -215,7 +238,7 @@ export const usePlayerStore = create<PlayerStore>()(
       setLastTeam: (lastTeam, lastRoster) => set({ lastTeam, lastRoster }),
       clearCompare: () => set({ comparePlayer: null, compareError: null }),
 
-      importPlayer: async (mmolbPlayerId) => {
+      importPlayer: async (mmolbPlayerId, requestedArchetypeId) => {
         importAbort?.abort();
         const controller = new AbortController();
         importAbort = controller;
@@ -233,6 +256,8 @@ export const usePlayerStore = create<PlayerStore>()(
             error: null,
             recentPlayers: addToRecent(get().recentPlayers, player),
             ...forgetRecomposedBuild(get(), player),
+            // A shared link's archetype outranks the recompose cleanup above.
+            ...(requestedArchetypeId ? { archetypeId: requestedArchetypeId } : {}),
           });
         } catch (e) {
           if (isAbortError(e)) {
@@ -305,7 +330,7 @@ export const usePlayerStore = create<PlayerStore>()(
         playerArchetypes: state.playerArchetypes,
         playerPositionOverrides: state.playerPositionOverrides,
         playerTargetOverrides: state.playerTargetOverrides,
-        playerBirthKeys: state.playerBirthKeys,
+        playerRecomposedAt: state.playerRecomposedAt,
         recentPlayers: state.recentPlayers,
       }),
       migrate: (persisted, version) => {

@@ -163,6 +163,23 @@ export function fetchPlayerRecord(id: string): Promise<{ records: MmolbApiPlayer
   return apiFetch<{ records: MmolbApiPlayerRecord[] }>(`/playerrecord/${id}`);
 }
 
+export interface MmolbApiFeedEntry {
+  _id: string;
+  ts: string;
+  type: string;
+  text: string;
+}
+
+export interface MmolbApiFeed {
+  feed: MmolbApiFeedEntry[];
+  has_more?: boolean;
+}
+
+/** One player's own event feed (augments, salon visits, recomposes), newest first. */
+export function fetchPlayerFeed(id: string): Promise<MmolbApiFeed> {
+  return apiFetch<MmolbApiFeed>(`/feed?player=${id}&limit=100`);
+}
+
 export interface MmolbApiState {
   SeasonID: string;
   Day: number;

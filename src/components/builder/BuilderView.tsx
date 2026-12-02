@@ -29,7 +29,7 @@ export function BuilderView({ playerType }: BuilderViewProps) {
 
     if (playerId) {
       didAutoImport.current = true;
-      usePlayerStore.getState().importPlayer(playerId);
+      usePlayerStore.getState().importPlayer(playerId, archetypeKey);
       if (archetypeKey) {
         usePlayerStore.getState().setArchetypeId(archetypeKey);
       }

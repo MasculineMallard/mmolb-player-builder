@@ -64,7 +64,7 @@ export function ShopView({ forcePlayerType, toolName = "Super Slugger Sartoria",
     const archetypeKey = searchParams.get("archetype");
     if (playerId) {
       didAutoImport.current = true;
-      usePlayerStore.getState().importPlayer(playerId);
+      usePlayerStore.getState().importPlayer(playerId, archetypeKey);
       if (archetypeKey) {
         usePlayerStore.getState().setArchetypeId(archetypeKey);
       }

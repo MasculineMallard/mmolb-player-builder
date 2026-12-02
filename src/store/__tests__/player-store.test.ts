@@ -28,7 +28,7 @@ beforeEach(() => {
       archetypeId: null,
       playerArchetypes: {},
       playerTargetOverrides: {},
-      playerBirthKeys: {},
+      playerRecomposedAt: {},
       recentPlayers: [],
       lastTeam: null,
       lastRoster: [],
@@ -294,55 +294,86 @@ describe("target overrides", () => {
 
 describe("saved build after a recompose", () => {
   // Parallax Wolfbox -> Marilyn Curtis (2026-12-01): same player ID, new player.
-  const parallax = { ...mockPlayer, name: "Parallax Wolfbox", birthKey: "16:Preseason" };
-  const marilyn = { ...mockPlayer, name: "Marilyn Curtis", birthKey: "17:Offseason", recomped: true };
+  // Second recompose 34 s after the first, both in the S17 Offseason.
+  const FIRST = "2026-12-01T21:41:30.379294+00:00";
+  const SECOND = "2026-12-01T21:42:04.921532+00:00";
+  const parallax = { ...mockPlayer, name: "Parallax Wolfbox", recomposedAt: null };
+  const marilyn = { ...mockPlayer, name: "Marilyn Curtis", recomposedAt: SECOND, recomped: true };
+  const recent = (viewedAt: number) => [{
+    mmolbPlayerId: "p1", name: "Parallax Wolfbox", level: 10,
+    teamName: "Bats", teamEmoji: null, position: "pitcher", viewedAt,
+  }];
   const saved = {
     archetypeId: "power",
     playerArchetypes: { p1: "power", p2: "contact" },
     playerTargetOverrides: { "p1::power": { velocity: 600 }, "p2::contact": { contact: 400 } },
-    playerBirthKeys: { p1: "16:Preseason" },
+    playerRecomposedAt: { p1: "never" },
+    recentPlayers: recent(Date.parse(FIRST) - 60_000),
+  };
+  const dropped = {
+    archetypeId: null,
+    playerArchetypes: { p2: "contact" },
+    playerTargetOverrides: { "p2::contact": { contact: 400 } },
+    playerRecomposedAt: { p1: SECOND },
   };
 
-  it("drops the old player's archetype and targets when the birth stamp changes", () => {
-    expect(forgetRecomposedBuild(saved, marilyn)).toEqual({
-      archetypeId: null,
-      playerArchetypes: { p2: "contact" },
-      playerTargetOverrides: { "p2::contact": { contact: 400 } },
-      playerBirthKeys: { p1: "17:Offseason" },
-    });
+  it("drops the old player's archetype and targets when a recompose appears", () => {
+    expect(forgetRecomposedBuild(saved, marilyn)).toEqual(dropped);
   });
 
-  it("keeps the build when the stamp is unchanged, even after a rename", () => {
+  it("drops again on a second recompose in the same phase", () => {
+    expect(forgetRecomposedBuild({ ...saved, playerRecomposedAt: { p1: FIRST } }, marilyn)).toEqual(dropped);
+  });
+
+  it("keeps the build when the recompose time is unchanged, even after a rename", () => {
+    expect(forgetRecomposedBuild({ ...saved, playerRecomposedAt: { p1: SECOND } }, { ...marilyn, name: "Someone Else" }))
+      .toEqual({});
     expect(forgetRecomposedBuild(saved, { ...parallax, name: "Someone Else" })).toEqual({});
   });
 
-  it("clears a recomposed player seen before stamps were stored", () => {
-    const result = forgetRecomposedBuild({ ...saved, playerBirthKeys: {} }, marilyn);
-    expect(result.playerArchetypes).toEqual({ p2: "contact" });
-    expect(result.archetypeId).toBeNull();
+  it("ignores a stale response with an older recompose or none, so the next fresh one doesn't look new", () => {
+    const current = { ...saved, playerRecomposedAt: { p1: SECOND } };
+    expect(forgetRecomposedBuild(current, { ...marilyn, recomposedAt: FIRST })).toEqual({});
+    expect(forgetRecomposedBuild(current, { ...marilyn, recomposedAt: null })).toEqual({});
   });
 
-  it("only records the stamp for a player seen before stamps were stored who wasn't recomposed", () => {
-    expect(forgetRecomposedBuild({ ...saved, playerBirthKeys: {} }, parallax)).toEqual({
-      playerBirthKeys: { p1: "16:Preseason" },
+  it("does nothing while the feed is unavailable, then acts once it loads", () => {
+    const unknown = { ...marilyn };
+    delete (unknown as { recomposedAt?: string | null }).recomposedAt;
+    expect(forgetRecomposedBuild({ ...saved, playerRecomposedAt: {} }, unknown)).toEqual({});
+    expect(forgetRecomposedBuild({ ...saved, playerRecomposedAt: {} }, marilyn)).toEqual(dropped);
+  });
+
+  describe("saved before recompose times were stored", () => {
+    const legacy = { ...saved, playerRecomposedAt: {} };
+
+    it("drops it when the last look came before the recompose", () => {
+      expect(forgetRecomposedBuild(legacy, marilyn)).toEqual(dropped);
+    });
+
+    it("keeps it when the last look came after the recompose (a build made for the new player)", () => {
+      expect(forgetRecomposedBuild({ ...legacy, recentPlayers: recent(Date.parse(SECOND) + 60_000) }, marilyn))
+        .toEqual({ playerRecomposedAt: { p1: SECOND } });
+    });
+
+    it("keeps it when there is no record of a last look", () => {
+      expect(forgetRecomposedBuild({ ...legacy, recentPlayers: [] }, marilyn))
+        .toEqual({ playerRecomposedAt: { p1: SECOND } });
+    });
+
+    it("only records the time for a player never recomposed", () => {
+      expect(forgetRecomposedBuild(legacy, parallax)).toEqual({ playerRecomposedAt: { p1: "never" } });
     });
   });
 
-  it("does nothing without a stamp", () => {
-    expect(forgetRecomposedBuild(saved, mockPlayer)).toEqual({});
+  it("leaves the last-used archetype alone when it isn't the dropped pick", () => {
+    const result = forgetRecomposedBuild({ ...saved, archetypeId: "contact" }, marilyn);
+    expect(result.playerArchetypes).toEqual({ p2: "contact" });
+    expect(result).not.toHaveProperty("archetypeId");
   });
 
   it("refreshPlayer applies the recompose and renames the recent-players entry", async () => {
-    act(() => {
-      usePlayerStore.setState({
-        ...saved,
-        player: parallax,
-        recentPlayers: [{
-          mmolbPlayerId: "p1", name: "Parallax Wolfbox", level: 10,
-          teamName: "Bats", teamEmoji: null, position: "pitcher", viewedAt: 0,
-        }],
-      });
-    });
+    act(() => { usePlayerStore.setState({ ...saved, player: parallax }); });
     mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(marilyn) });
 
     await act(async () => {
@@ -354,18 +385,21 @@ describe("saved build after a recompose", () => {
     expect(state.player?.name).toBe("Marilyn Curtis");
     expect(state.archetypeId).toBeNull();
     expect(state.playerArchetypes).toEqual({ p2: "contact" });
+    expect(state.playerRecomposedAt).toEqual({ p1: SECOND });
     expect(state.recentPlayers.map((r) => r.name)).toEqual(["Marilyn Curtis"]);
   });
 
-  it("importPlayer applies the recompose too", async () => {
+  it("importPlayer applies the recompose, then a shared link's archetype wins", async () => {
     act(() => { usePlayerStore.setState({ ...saved }); });
     mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(marilyn) });
 
     await act(async () => {
-      await usePlayerStore.getState().importPlayer("p1");
+      await usePlayerStore.getState().importPlayer("p1", "power");
     });
 
-    expect(usePlayerStore.getState().playerTargetOverrides).toEqual({ "p2::contact": { contact: 400 } });
-    expect(usePlayerStore.getState().playerBirthKeys).toEqual({ p1: "17:Offseason" });
+    const state = usePlayerStore.getState();
+    expect(state.playerTargetOverrides).toEqual({ "p2::contact": { contact: 400 } });
+    expect(state.playerArchetypes).toEqual({ p2: "contact" });
+    expect(state.archetypeId).toBe("power");
   });
 });
