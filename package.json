@@ -7,11 +7,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
+    "test": "vitest run --maxWorkers=6",
+    "test:watch": "vitest --maxWorkers=6",
+    "test:coverage": "vitest run --coverage --maxWorkers=6",
     "screenshot": "node scripts/screenshot.mjs",
-    "verify": "next build && vitest run && node scripts/screenshot.mjs"
+    "verify": "next build && vitest run --maxWorkers=6 && node scripts/screenshot.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.3.0",
