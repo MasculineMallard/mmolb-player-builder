@@ -14,6 +14,7 @@ import type { PlayerData, PitchData, RosterPlayer, PlayerEquipment, ItemEffect, 
 import type { GameStats } from "./evaluator-types";
 import type {
   MmolbApiFeed,
+  MmolbApiFeedEntry,
   MmolbApiPlayer,
   MmolbApiPlayerRecord,
   MmolbApiTeam,
@@ -164,6 +165,11 @@ function wasRecompedThisSeason(
   return playerRecords!.some((r) => r.Season < raw.Birthseason!);
 }
 
+/** A feed event saying "X was Recomposed into Y". */
+export function isRecomposeEntry(entry: MmolbApiFeedEntry): boolean {
+  return / was Recomposed into /.test(entry.text ?? "");
+}
+
 /**
  * When this player was last recomposed, read from their own feed: the time of the
  * newest "X was Recomposed into Y" event. A recompose keeps the player ID, so this
@@ -174,7 +180,7 @@ export function latestRecomposeAt(feed: MmolbApiFeed | null | undefined): string
   if (!feed || !Array.isArray(feed.feed)) return undefined;
   let latest: string | null = null;
   for (const entry of feed.feed) {
-    if (!/ was Recomposed into /.test(entry.text ?? "") || !entry.ts) continue;
+    if (!isRecomposeEntry(entry) || !entry.ts) continue;
     if (latest == null || Date.parse(entry.ts) > Date.parse(latest)) latest = entry.ts;
   }
   if (latest == null && feed.has_more) return undefined;

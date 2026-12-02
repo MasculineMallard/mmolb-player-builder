@@ -168,6 +168,9 @@ export interface MmolbApiFeedEntry {
   ts: string;
   type: string;
   text: string;
+  season?: number;
+  status?: string;
+  day?: number;
 }
 
 export interface MmolbApiFeed {

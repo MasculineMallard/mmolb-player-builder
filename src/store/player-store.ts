@@ -38,10 +38,11 @@ interface PlayerStore {
   // Keyed by `${playerId}::${archetypeId}` -> { statName: target }
   playerTargetOverrides: Record<string, Record<string, number>>;
 
-  // Last seen recompose time per player (playerId -> PlayerData.recomposedAt, or
-  // "never"), used to spot a recompose: same ID, new player, so the saved build
-  // no longer applies.
-  playerRecomposedAt: Record<string, string>;
+  // Which player a saved build was made for: playerId -> the PlayerData.recomposedAt
+  // in effect when the archetype or targets were saved ("never" if none). A recompose
+  // keeps the ID, so a newer recompose time means the build belongs to the old player.
+  // No entry = made without that knowledge; such builds are never dropped.
+  playerBuildRecomposedAt: Record<string, string>;
 
   // Last loaded team roster (for quick switching)
   lastTeam: TeamSearchResult | null;
@@ -98,41 +99,47 @@ function addToRecent(
 
 type SavedBuildState = Pick<
   PlayerStore,
-  "archetypeId" | "playerArchetypes" | "playerTargetOverrides" | "playerRecomposedAt" | "recentPlayers"
+  "archetypeId" | "playerArchetypes" | "playerTargetOverrides" | "playerBuildRecomposedAt"
 >;
 
 const NEVER_RECOMPOSED = "never";
 
 /**
+ * Record which player a build is being saved for. Stamps it with the current
+ * player's recompose time when this is the loaded player and that time is known;
+ * otherwise removes the stamp, so the build is never dropped automatically.
+ */
+function stampBuild(
+  state: Pick<PlayerStore, "player" | "playerBuildRecomposedAt">,
+  playerId: string,
+): Record<string, string> {
+  const next = { ...state.playerBuildRecomposedAt };
+  const current = state.player;
+  if (current?.mmolbPlayerId === playerId && current.recomposedAt !== undefined) {
+    next[playerId] = current.recomposedAt ?? NEVER_RECOMPOSED;
+  } else {
+    delete next[playerId];
+  }
+  return next;
+}
+
+/**
  * Drop the archetype pick and custom targets saved for a player when a recompose
- * has replaced them under the same ID since we last looked. Evidence, from the
- * player's feed via PlayerData.recomposedAt:
- * - a stored recompose time that has changed, or
- * - no stored time yet (data saved before this existed), but the recent-players
- *   list shows our last look came before the recompose.
- * Anything less certain keeps the build: a wrong keep costs one re-pick, a wrong
- * drop loses the user's work.
+ * newer than the one the build was made under has replaced them (same ID, new
+ * player). Only a stamped build can be dropped: a build saved before stamps existed,
+ * or while the feed was unreadable, is kept, because a wrong keep costs one re-pick
+ * and a wrong drop loses the user's work. A stale response (older time, or none)
+ * never counts as newer.
  */
 export function forgetRecomposedBuild(
   state: SavedBuildState,
   player: PlayerData,
 ): Partial<SavedBuildState> {
   const id = player.mmolbPlayerId;
-  if (player.recomposedAt === undefined) return {};
-  const stamp = player.recomposedAt ?? NEVER_RECOMPOSED;
-  const known = state.playerRecomposedAt[id];
-  if (known === stamp) return {};
-  // Never move backwards: a stale response (an older time, or none) keeps what we know.
-  if (known !== undefined && known !== NEVER_RECOMPOSED &&
-    (stamp === NEVER_RECOMPOSED || !(Date.parse(stamp) > Date.parse(known)))) return {};
-
-  const playerRecomposedAt = { ...state.playerRecomposedAt, [id]: stamp };
-  const lastViewedAt = state.recentPlayers.find((recent) => recent.mmolbPlayerId === id)?.viewedAt;
-  const recomposedSinceLastLook = stamp !== NEVER_RECOMPOSED && (
-    known !== undefined ||
-    (lastViewedAt !== undefined && lastViewedAt < Date.parse(stamp))
-  );
-  if (!recomposedSinceLastLook) return { playerRecomposedAt };
+  if (player.recomposedAt == null) return {};
+  const madeUnder = state.playerBuildRecomposedAt[id];
+  if (madeUnder === undefined || madeUnder === player.recomposedAt) return {};
+  if (madeUnder !== NEVER_RECOMPOSED && !(Date.parse(player.recomposedAt) > Date.parse(madeUnder))) return {};
 
   const droppedPick = state.playerArchetypes[id];
   const playerArchetypes = { ...state.playerArchetypes };
@@ -140,10 +147,12 @@ export function forgetRecomposedBuild(
   const playerTargetOverrides = Object.fromEntries(
     Object.entries(state.playerTargetOverrides).filter(([key]) => !key.startsWith(`${id}::`)),
   );
+  const playerBuildRecomposedAt = { ...state.playerBuildRecomposedAt };
+  delete playerBuildRecomposedAt[id];
   return {
-    playerRecomposedAt,
     playerArchetypes,
     playerTargetOverrides,
+    playerBuildRecomposedAt,
     // The dropdown falls back to the last-used archetype; clear it only when that is the dropped pick.
     ...(droppedPick !== undefined && state.archetypeId === droppedPick ? { archetypeId: null } : {}),
   };
@@ -188,7 +197,7 @@ export const usePlayerStore = create<PlayerStore>()(
       playerArchetypes: {},
       playerPositionOverrides: {},
       playerTargetOverrides: {},
-      playerRecomposedAt: {},
+      playerBuildRecomposedAt: {},
       lastTeam: null,
       lastRoster: [],
       recentPlayers: [],
@@ -207,7 +216,7 @@ export const usePlayerStore = create<PlayerStore>()(
         } else {
           delete next[playerId];
         }
-        return { playerArchetypes: next };
+        return { playerArchetypes: next, playerBuildRecomposedAt: stampBuild(state, playerId) };
       }),
       setPlayerPositionOverride: (playerId, position) => set((state) => {
         const next = { ...state.playerPositionOverrides };
@@ -226,6 +235,7 @@ export const usePlayerStore = create<PlayerStore>()(
             ...state.playerTargetOverrides,
             [key]: { ...existing, [statName]: target },
           },
+          playerBuildRecomposedAt: stampBuild(state, playerId),
         };
       }),
       clearTargetOverrides: (playerId, archetypeId) => set((state) => {
@@ -330,7 +340,7 @@ export const usePlayerStore = create<PlayerStore>()(
         playerArchetypes: state.playerArchetypes,
         playerPositionOverrides: state.playerPositionOverrides,
         playerTargetOverrides: state.playerTargetOverrides,
-        playerRecomposedAt: state.playerRecomposedAt,
+        playerBuildRecomposedAt: state.playerBuildRecomposedAt,
         recentPlayers: state.recentPlayers,
       }),
       migrate: (persisted, version) => {

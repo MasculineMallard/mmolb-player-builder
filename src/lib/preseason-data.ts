@@ -1,6 +1,6 @@
 import { PRESEASON_STATUS, PITCHER_POSITIONS } from "./constants";
-import { buildBaseStatMap, transformEquipment } from "./mmolb-transform";
-import type { MmolbApiPlayer, MmolbApiPlayerRecord } from "./mmolb-api";
+import { buildBaseStatMap, isRecomposeEntry, transformEquipment } from "./mmolb-transform";
+import type { MmolbApiFeed, MmolbApiPlayer, MmolbApiPlayerRecord } from "./mmolb-api";
 import type { PlayerData, RosterPlayer } from "./types";
 
 export interface PreseasonBattingStats {
@@ -163,18 +163,23 @@ export function computePreseasonPitching(
  * keeps the player ID, so the Offseason record still holds the previous player's
  * games mixed with the new player's, and the two can't be separated. A recompose
  * earlier in the season is fine: every Offseason game came after it.
- * Proof of a previous player is any record from before this Offseason; a player
- * simply created this Offseason has none, and its games are all its own.
+ * Proof of a previous player: a recompose event this Offseason in the player's own
+ * feed, or any record from before this Offseason. A player simply created this
+ * Offseason has neither, and its games are all its own.
  */
 export function wasRecomposedThisOffseason(
   raw: MmolbApiPlayer,
   records: MmolbApiPlayerRecord[],
   currentSeasonId: string,
+  feed: MmolbApiFeed | null = null,
 ): boolean {
   if (raw.Birthday !== PRESEASON_STATUS) return false;
   const current = records.find((record) => record.SeasonID === currentSeasonId);
   if (!current || raw.Birthseason !== current.Season) return false;
-  return records.some((record) =>
+  const recomposeInFeed = (feed?.feed ?? []).some((entry) =>
+    isRecomposeEntry(entry) && entry.season === current.Season && entry.status === PRESEASON_STATUS,
+  );
+  return recomposeInFeed || records.some((record) =>
     record.Season < current.Season ||
     (record.SeasonID === currentSeasonId && record.SeasonStatus !== PRESEASON_STATUS),
   );
@@ -196,11 +201,12 @@ export function buildPreseasonPlayerData(
   currentSeasonId: string,
   teamId: string,
   dataWarnings: string[] = [],
+  feed: MmolbApiFeed | null = null,
 ): PreseasonPlayerData {
   const position = raw?.Position ?? rosterPlayer.position ?? null;
   const role = playerRole(position);
   const recomposed = raw != null && records != null &&
-    wasRecomposedThisOffseason(raw, records, currentSeasonId);
+    wasRecomposedThisOffseason(raw, records, currentSeasonId, feed);
   const selected = records && !recomposed
     ? extractPreseasonStats(records, currentSeasonId, teamId)
     : null;

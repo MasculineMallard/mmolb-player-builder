@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { fetchPlayer, fetchPlayerRecord, fetchState } from "@/lib/mmolb-api";
+import { fetchPlayer, fetchPlayerFeed, fetchPlayerRecord, fetchState } from "@/lib/mmolb-api";
 import { getTeamRoster } from "@/lib/player-data";
 import { buildPreseasonPlayerData, type PreseasonPlayerData } from "@/lib/preseason-data";
 import { validateId } from "@/lib/validation";
@@ -21,9 +21,11 @@ export async function GET(
     for (let index = 0; index < roster.length; index += FETCH_CONCURRENCY) {
       const chunk = roster.slice(index, index + FETCH_CONCURRENCY);
       const loaded = await Promise.all(chunk.map(async (rosterPlayer) => {
-        const [playerResult, recordResult] = await Promise.allSettled([
+        const [playerResult, recordResult, feedResult] = await Promise.allSettled([
           fetchPlayer(rosterPlayer.mmolbPlayerId),
           fetchPlayerRecord(rosterPlayer.mmolbPlayerId),
+          // Only extra recompose evidence; the records still decide when it's missing.
+          fetchPlayerFeed(rosterPlayer.mmolbPlayerId),
         ]);
         const warnings: string[] = [];
 
@@ -37,6 +39,7 @@ export async function GET(
           state.SeasonID,
           id,
           warnings,
+          feedResult.status === "fulfilled" ? feedResult.value ?? null : null,
         );
       }));
       players.push(...loaded);
