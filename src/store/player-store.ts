@@ -116,11 +116,21 @@ function stampBuild(
   const next = { ...state.playerBuildRecomposedAt };
   const current = state.player;
   if (current?.mmolbPlayerId === playerId && current.recomposedAt !== undefined) {
-    next[playerId] = current.recomposedAt ?? NEVER_RECOMPOSED;
+    const candidate = current.recomposedAt ?? NEVER_RECOMPOSED;
+    const existing = next[playerId];
+    // Never move a stamp backwards: an edit made while a stale (older) response is
+    // loaded keeps the newer stamp, so the next fresh load can't mistake it for old.
+    if (existing === undefined || !isNewerRecompose(existing, candidate)) next[playerId] = candidate;
   } else {
     delete next[playerId];
   }
   return next;
+}
+
+/** True when recompose stamp `a` is a later player than `b` ("never" is the earliest). */
+function isNewerRecompose(a: string, b: string): boolean {
+  if (a === NEVER_RECOMPOSED) return false;
+  return b === NEVER_RECOMPOSED || Date.parse(a) > Date.parse(b);
 }
 
 /**
@@ -138,8 +148,7 @@ export function forgetRecomposedBuild(
   const id = player.mmolbPlayerId;
   if (player.recomposedAt == null) return {};
   const madeUnder = state.playerBuildRecomposedAt[id];
-  if (madeUnder === undefined || madeUnder === player.recomposedAt) return {};
-  if (madeUnder !== NEVER_RECOMPOSED && !(Date.parse(player.recomposedAt) > Date.parse(madeUnder))) return {};
+  if (madeUnder === undefined || !isNewerRecompose(player.recomposedAt, madeUnder)) return {};
 
   const droppedPick = state.playerArchetypes[id];
   const playerArchetypes = { ...state.playerArchetypes };

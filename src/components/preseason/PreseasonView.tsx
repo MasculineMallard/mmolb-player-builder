@@ -73,7 +73,8 @@ export function PreseasonView({ initialTeam = null }: PreseasonViewProps) {
     () => players.filter((player) => player.recomped).map((player) => player.name),
     [players],
   );
-  const hasPreseasonData = players.some((player) => player.sampleSize.PA > 0 || player.sampleSize.outs > 0);
+  // A recompose hides a sample but leaves the attribute fallback, so it still counts as something to plot.
+  const hasPreseasonData = players.some((player) => player.sampleSize.PA > 0 || player.sampleSize.outs > 0 || player.recomped);
 
   const handlePositionLock = useCallback((position: string, playerId: string | null) => {
     setPositionLocks((current) => {

@@ -361,6 +361,26 @@ describe("saved build after a recompose", () => {
       expect(usePlayerStore.getState().playerBuildRecomposedAt).toEqual({ p1: "never" });
     });
 
+    it("keeps a newer stamp when a stale response is loaded during an edit, so the next fresh load keeps the build", async () => {
+      act(() => {
+        usePlayerStore.setState({
+          ...saved,
+          playerTargetOverrides: { "p1::power": { velocity: 600, control: 300 } },
+          playerBuildRecomposedAt: { p1: SECOND },
+          player: { ...marilyn, recomposedAt: FIRST },
+        });
+      });
+      act(() => { usePlayerStore.getState().setTargetOverride("p1", "power", "velocity", 650); });
+      expect(usePlayerStore.getState().playerBuildRecomposedAt.p1).toBe(SECOND);
+
+      mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(marilyn) });
+      await act(async () => {
+        await usePlayerStore.getState().refreshPlayer();
+      });
+      expect(usePlayerStore.getState().playerArchetypes.p1).toBe("power");
+      expect(usePlayerStore.getState().playerTargetOverrides["p1::power"]).toEqual({ velocity: 650, control: 300 });
+    });
+
     it("leaves a build saved while the feed was down unstamped, so a later recompose time can't drop it", async () => {
       const feedDown = { ...marilyn };
       delete (feedDown as { recomposedAt?: string | null }).recomposedAt;
