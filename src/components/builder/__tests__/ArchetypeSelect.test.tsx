@@ -53,6 +53,22 @@ describe("ArchetypeSelect restore on load", () => {
     expect(onChange).toHaveBeenCalledTimes(1);
   });
 
+  it("prefers the player's saved pick over a different last-used archetype (e.g. reloading a link page)", async () => {
+    seed("power_pitcher", { p1: "control_artist" });
+    const onChange = vi.fn();
+    render(<ArchetypeSelect playerType="pitcher" onArchetypeChange={onChange} />);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(archetypesData.control_artist));
+    expect(onChange).not.toHaveBeenCalledWith(archetypesData.power_pitcher);
+    expect(usePlayerStore.getState().archetypeId).toBe("control_artist");
+  });
+
+  it("treats a saved pick that is not an archetype (stale link key) as no pick and falls back", async () => {
+    seed("power_pitcher", { p1: "old_renamed_key" });
+    const onChange = vi.fn();
+    render(<ArchetypeSelect playerType="pitcher" onArchetypeChange={onChange} />);
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(archetypesData.power_pitcher));
+  });
+
   it("leaves a custom build alone", async () => {
     seed("__custom", { p1: "__custom" });
     const onChange = vi.fn();

@@ -194,7 +194,10 @@ export function ArchetypeSelect({
   useEffect(() => {
     if (Object.keys(archetypes).length === 0) return;
     const playerId = player?.mmolbPlayerId;
-    const savedId = playerId ? playerArchetypes[playerId] : null;
+    const stored = playerId ? playerArchetypes[playerId] : null;
+    // A saved id that is not an archetype here (a stale or mistyped link key, a renamed
+    // archetype, the other page's key) counts as no pick, so the fallback still applies.
+    const savedId = stored && (stored === "__custom" || archetypes[stored]) ? stored : null;
     const restoreId = savedId ?? archetypeId;
     // The last-used fallback never carries an Intuition build (Arsenal Sage) to a pitcher
     // below the cutoff; only this player's own saved or shared pick opens it there.
