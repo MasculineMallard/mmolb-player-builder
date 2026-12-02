@@ -191,6 +191,10 @@ export function ArchetypeSelect({
     if (restoreId && restoreId !== "__custom" && archetypes[restoreId]) {
       if (restoreId !== archetypeId) setArchetypeId(restoreId);
       onArchetypeChange(archetypes[restoreId]);
+    } else if (!restoreId) {
+      // Nothing saved (e.g. cleared after a recompose): keep the parent in step
+      // with the empty dropdown instead of holding the previous player's pick.
+      onArchetypeChange(null);
     }
   }, [player?.mmolbPlayerId, archetypes]); // eslint-disable-line react-hooks/exhaustive-deps -- restore on player/archetype load
 

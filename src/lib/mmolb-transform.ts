@@ -13,6 +13,8 @@ import { POSITION_ORDER } from "./constants";
 import type { PlayerData, PitchData, RosterPlayer, PlayerEquipment, ItemEffect, EquipmentSlot } from "./types";
 import type { GameStats } from "./evaluator-types";
 import type {
+  MmolbApiFeed,
+  MmolbApiFeedEntry,
   MmolbApiPlayer,
   MmolbApiPlayerRecord,
   MmolbApiTeam,
@@ -161,6 +163,28 @@ function wasRecompedThisSeason(
   if (raw.Birthseason !== currentSeasonNumber) return false;
 
   return playerRecords!.some((r) => r.Season < raw.Birthseason!);
+}
+
+/** A feed event saying "X was Recomposed into Y". */
+export function isRecomposeEntry(entry: MmolbApiFeedEntry): boolean {
+  return / was Recomposed into /.test(entry.text ?? "");
+}
+
+/**
+ * When this player was last recomposed, read from their own feed: the time of the
+ * newest "X was Recomposed into Y" event. A recompose keeps the player ID, so this
+ * is what tells one player from the next. null = the whole feed has no recompose;
+ * undefined = can't tell (feed missing, or only partly loaded with none on the page).
+ */
+export function latestRecomposeAt(feed: MmolbApiFeed | null | undefined): string | null | undefined {
+  if (!feed || !Array.isArray(feed.feed)) return undefined;
+  let latest: string | null = null;
+  for (const entry of feed.feed) {
+    if (!isRecomposeEntry(entry) || !entry.ts) continue;
+    if (latest == null || Date.parse(entry.ts) > Date.parse(latest)) latest = entry.ts;
+  }
+  if (latest == null && feed.has_more) return undefined;
+  return latest;
 }
 
 /** Map API slot keys to our canonical lowercase keys */

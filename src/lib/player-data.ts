@@ -11,12 +11,14 @@
 
 import {
   fetchPlayer,
+  fetchPlayerFeed,
   fetchPlayerRecord,
   fetchState,
   fetchTeam,
   MmolbApiNotFoundError,
 } from "./mmolb-api";
 import {
+  latestRecomposeAt,
   transformPlayer,
   transformTeamRoster,
   transformTeamRosterLight,
@@ -104,11 +106,13 @@ async function resolveTeamMeta(
 // ── Player ──
 
 async function fetchPlayerFromApi(id: string): Promise<PlayerData | null> {
-  // Fetch player data, season records, and current season ID in parallel
-  const [raw, recordData, state] = await Promise.all([
+  // Fetch player data, season records, current season ID, and the player's own
+  // feed (for recompose times) in parallel
+  const [raw, recordData, state, feed] = await Promise.all([
     fetchPlayer(id),
     fetchPlayerRecord(id).catch(() => null),
     fetchState().catch(() => null),
+    fetchPlayerFeed(id).catch(() => null),
   ]);
 
   const { name: teamName, emoji: teamEmoji } = await resolveTeamMeta(
@@ -121,7 +125,8 @@ async function fetchPlayerFromApi(id: string): Promise<PlayerData | null> {
     throw new NoStatsError(id);
   }
 
-  return player;
+  const recomposedAt = latestRecomposeAt(feed);
+  return recomposedAt === undefined ? player : { ...player, recomposedAt };
 }
 
 async function getPlayerInternal(id: string): Promise<PlayerData | null> {

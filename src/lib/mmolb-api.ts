@@ -102,13 +102,13 @@ export interface MmolbApiTeam {
 
 // ── Fetch helpers ──
 
-async function apiFetch<T>(path: string): Promise<T> {
+async function apiFetch<T>(path: string, timeoutMs = API_TIMEOUT_MS): Promise<T> {
   const url = `${MMOLB_API_BASE}${path}`;
   const start = performance.now();
 
   let res: Response;
   try {
-    res = await fetch(url, { signal: AbortSignal.timeout(API_TIMEOUT_MS) });
+    res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
   } catch (err) {
     const ms = (performance.now() - start).toFixed(1);
     const msg = err instanceof Error ? err.message : String(err);
@@ -161,6 +161,30 @@ export function fetchTeam(id: string): Promise<MmolbApiTeam> {
 
 export function fetchPlayerRecord(id: string): Promise<{ records: MmolbApiPlayerRecord[] }> {
   return apiFetch<{ records: MmolbApiPlayerRecord[] }>(`/playerrecord/${id}`);
+}
+
+export interface MmolbApiFeedEntry {
+  _id: string;
+  ts: string;
+  type: string;
+  text: string;
+  season?: number;
+  status?: string;
+  day?: number;
+}
+
+export interface MmolbApiFeed {
+  feed: MmolbApiFeedEntry[];
+  has_more?: boolean;
+}
+
+// The feed is optional evidence, so it gets a short leash: a hung feed must not
+// stretch a player load or the Plotter's per-batch wait.
+const FEED_TIMEOUT_MS = 3_000;
+
+/** One player's own event feed (augments, salon visits, recomposes), newest first. */
+export function fetchPlayerFeed(id: string): Promise<MmolbApiFeed> {
+  return apiFetch<MmolbApiFeed>(`/feed?player=${id}&limit=100`, FEED_TIMEOUT_MS);
 }
 
 export interface MmolbApiState {

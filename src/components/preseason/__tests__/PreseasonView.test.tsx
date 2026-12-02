@@ -192,4 +192,26 @@ describe("PreseasonView tabs", () => {
       expect(screen.queryByRole("button", { name: /Reset 1 lock/ })).toBeNull();
     });
   });
+
+  it("keeps the planner open on attributes when every sampled player was recomposed", async () => {
+    const recomposed = (id: string, index: number): PreseasonPlayerData => ({
+      ...pitcher(id, index),
+      preseasonPitching: null,
+      sampleSize: { PA: 0, outs: 0 },
+      recomped: true,
+    });
+    const players = [recomposed("r1", 0), { ...pitcher("tiny", 1) }];
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => players,
+      headers: { get: () => "Offseason" },
+    }));
+
+    render(<PreseasonView />);
+    fireEvent.click(screen.getByRole("button", { name: /Fixture Foxes/ }));
+    await waitFor(() => expect(screen.getByTestId("pitching-staff-card")).toBeTruthy());
+    expect(screen.queryByText("No current Offseason sample")).toBeNull();
+    expect(screen.getByTestId("recomposed-notice").textContent).toContain("r1");
+    expect(within(screen.getByTestId("pitcher-tile-r1")).getByText(/Recomposed · old stats hidden/)).toBeTruthy();
+  });
 });

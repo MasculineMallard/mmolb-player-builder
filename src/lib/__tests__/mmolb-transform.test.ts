@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { transformPlayer, extractGameStats } from "../mmolb-transform";
+import { transformPlayer, extractGameStats, latestRecomposeAt } from "../mmolb-transform";
 import type { MmolbApiPlayer, MmolbApiPlayerRecord } from "../mmolb-api";
 
 const SEASON_14_ID = "6a5484f39e6f05425fed49c1";
@@ -163,6 +163,32 @@ describe("mid-season recomp detection", () => {
 
     expect(p.recomped).toBeUndefined();
     expect(p.gameStats?.PA).toBe(52);
+  });
+});
+
+describe("latestRecomposeAt", () => {
+  // Shape and wording from the live /feed?player= endpoint (Parallax Wolfbox, 2026-12-01).
+  const entry = (ts: string, text: string) => ({ _id: ts, ts, type: "augment", text });
+  const parallaxFeed = [
+    entry("2026-12-01T21:49:58.277007+00:00", "Débora Greene visited the Restylist Salon and emerged as Marilyn Curtis with fresh tastes."),
+    entry("2026-12-01T21:42:04.921532+00:00", "Parallax Wolfbox was Recomposed into Parallax Wolfbox."),
+    entry("2026-12-01T21:41:30.379294+00:00", "Parallax Wolfbox was Recomposed into Parallax Wolfbox."),
+    entry("2026-09-18T05:00:24.000000+00:00", "Parallax Wolfbox was Augmented with +50 Velocity."),
+  ];
+
+  it("returns the newest recompose, so a second recompose in the same phase gets a new time", () => {
+    expect(latestRecomposeAt({ feed: parallaxFeed, has_more: false })).toBe("2026-12-01T21:42:04.921532+00:00");
+    expect(latestRecomposeAt({ feed: [...parallaxFeed].reverse(), has_more: false })).toBe("2026-12-01T21:42:04.921532+00:00");
+  });
+
+  it("ignores salon renames and augments", () => {
+    expect(latestRecomposeAt({ feed: [parallaxFeed[0], parallaxFeed[3]], has_more: false })).toBeNull();
+  });
+
+  it("can't tell when the feed is missing or only partly loaded without a recompose", () => {
+    expect(latestRecomposeAt(null)).toBeUndefined();
+    expect(latestRecomposeAt({ feed: [parallaxFeed[3]], has_more: true })).toBeUndefined();
+    expect(latestRecomposeAt({ feed: parallaxFeed, has_more: true })).toBe("2026-12-01T21:42:04.921532+00:00");
   });
 });
 

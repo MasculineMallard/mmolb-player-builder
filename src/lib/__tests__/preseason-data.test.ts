@@ -177,3 +177,122 @@ describe("buildPreseasonPlayerData", () => {
     });
   });
 });
+
+describe("buildPreseasonPlayerData recompose handling", () => {
+  // Marilyn Curtis case (2026-12-01): Parallax Wolfbox was recomposed on S17
+  // Offseason day 314 under the same player ID. The S17 Offseason record still
+  // carried Parallax's 26 outs, which the Plotter showed as hers.
+  const rosterPitcher: RosterPlayer = {
+    mmolbPlayerId: "player-1",
+    firstName: "Marilyn",
+    lastName: "Curtis",
+    name: "Marilyn Curtis",
+    level: 23,
+    slot: "SP4",
+    position: "SP",
+    isBench: false,
+  };
+  const PITCHING = { outs: 26, earned_runs: 8, hits_allowed: 11, walks: 3, strikeouts: 12, home_runs_allowed: 4 };
+
+  function pitcher(Birthseason: number, Birthday: number | string): MmolbApiPlayer {
+    return {
+      _id: "player-1",
+      FirstName: "Marilyn",
+      LastName: "Curtis",
+      Level: 23,
+      Position: "SP",
+      TeamID: TEAM_ID,
+      Birthseason,
+      Birthday,
+      BaseAttributeBonuses: [{ attribute: "Velocity", amount: 0.85 }],
+    } as MmolbApiPlayer;
+  }
+
+  function seasonRecord(Season: number, SeasonID: string, SeasonStatus: string): MmolbApiPlayerRecord {
+    return {
+      ...record(SeasonStatus, SeasonID, { [TEAM_ID]: { ...PITCHING } }, `${SeasonID}-${SeasonStatus}`),
+      Season,
+    };
+  }
+
+  const history = [
+    seasonRecord(16, "s16", "Regular Season"),
+    seasonRecord(17, CURRENT_SEASON_ID, "Regular Season"),
+    seasonRecord(17, CURRENT_SEASON_ID, "Offseason"),
+  ];
+
+  it("hides the Offseason line of a player recomposed this Offseason", () => {
+    const result = buildPreseasonPlayerData(rosterPitcher, pitcher(17, "Offseason"), history, CURRENT_SEASON_ID, TEAM_ID);
+
+    expect(result.recomped).toBe(true);
+    expect(result.preseasonPitching).toBeNull();
+    expect(result.sampleSize).toEqual({ PA: 0, outs: 0 });
+    expect(result.stats.velocity).toBe(85);
+  });
+
+  it("treats an earlier record from this season as proof of a previous player", () => {
+    const result = buildPreseasonPlayerData(
+      rosterPitcher,
+      pitcher(17, "Offseason"),
+      history.slice(1),
+      CURRENT_SEASON_ID,
+      TEAM_ID,
+    );
+
+    expect(result.recomped).toBe(true);
+    expect(result.preseasonPitching).toBeNull();
+  });
+
+  it("keeps the Offseason line of a player recomposed during the regular season", () => {
+    const result = buildPreseasonPlayerData(rosterPitcher, pitcher(17, 120), history, CURRENT_SEASON_ID, TEAM_ID);
+
+    expect(result.recomped).toBeUndefined();
+    expect(result.preseasonPitching?.outs).toBe(26);
+  });
+
+  it("keeps the Offseason line of a player created this Offseason", () => {
+    const result = buildPreseasonPlayerData(
+      rosterPitcher,
+      pitcher(17, "Offseason"),
+      [seasonRecord(17, CURRENT_SEASON_ID, "Offseason")],
+      CURRENT_SEASON_ID,
+      TEAM_ID,
+    );
+
+    expect(result.recomped).toBeUndefined();
+    expect(result.preseasonPitching?.outs).toBe(26);
+  });
+
+  it("uses a recompose this Offseason in the player's feed when no record predates the Offseason", () => {
+    const onlyOffseason = [seasonRecord(17, CURRENT_SEASON_ID, "Offseason")];
+    const recompose = (season: number, status: string) => ({
+      has_more: false,
+      feed: [{ _id: "e1", ts: "2026-12-01T21:42:04+00:00", type: "augment", season, status, text: "A was Recomposed into B." }],
+    });
+
+    const thisOffseason = buildPreseasonPlayerData(
+      rosterPitcher, pitcher(17, "Offseason"), onlyOffseason, CURRENT_SEASON_ID, TEAM_ID, [], recompose(17, "Offseason"),
+    );
+    expect(thisOffseason.recomped).toBe(true);
+    expect(thisOffseason.preseasonPitching).toBeNull();
+
+    const lastOffseason = buildPreseasonPlayerData(
+      rosterPitcher, pitcher(17, "Offseason"), onlyOffseason, CURRENT_SEASON_ID, TEAM_ID, [], recompose(16, "Offseason"),
+    );
+    expect(lastOffseason.recomped).toBeUndefined();
+    expect(lastOffseason.preseasonPitching?.outs).toBe(26);
+
+    const attributesDown = buildPreseasonPlayerData(
+      rosterPitcher, null, onlyOffseason, CURRENT_SEASON_ID, TEAM_ID, ["attributes unavailable"], recompose(17, "Offseason"),
+    );
+    expect(attributesDown.recomped).toBe(true);
+    expect(attributesDown.preseasonPitching).toBeNull();
+  });
+
+  it("keeps the Offseason line of a player recomposed in a previous Offseason", () => {
+    const result = buildPreseasonPlayerData(rosterPitcher, pitcher(16, "Offseason"), history, CURRENT_SEASON_ID, TEAM_ID);
+
+    expect(result.recomped).toBeUndefined();
+    expect(result.preseasonPitching?.outs).toBe(26);
+  });
+});

@@ -69,7 +69,12 @@ export function PreseasonView({ initialTeam = null }: PreseasonViewProps) {
     () => players.flatMap((player) => player.dataWarnings.map((warning) => `${player.name}: ${warning}`)),
     [players],
   );
-  const hasPreseasonData = players.some((player) => player.sampleSize.PA > 0 || player.sampleSize.outs > 0);
+  const recomposedNames = useMemo(
+    () => players.filter((player) => player.recomped).map((player) => player.name),
+    [players],
+  );
+  // A recompose hides a sample but leaves the attribute fallback, so it still counts as something to plot.
+  const hasPreseasonData = players.some((player) => player.sampleSize.PA > 0 || player.sampleSize.outs > 0 || player.recomped);
 
   const handlePositionLock = useCallback((position: string, playerId: string | null) => {
     setPositionLocks((current) => {
@@ -202,6 +207,12 @@ export function PreseasonView({ initialTeam = null }: PreseasonViewProps) {
           {warnings.length > 0 && (
             <div className="rounded-md border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-500">
               Partial MMOLB data: {warnings.join(" · ")}. Those players remain visible and are not silently omitted.
+            </div>
+          )}
+
+          {recomposedNames.length > 0 && (
+            <div data-testid="recomposed-notice" className="rounded-md border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-500">
+              Recomposed this Offseason: {recomposedNames.join(", ")}. Their Offseason record still holds the previous player&apos;s games, so those stats are hidden and they fall back to attributes.
             </div>
           )}
 

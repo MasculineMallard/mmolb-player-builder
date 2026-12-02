@@ -1,6 +1,6 @@
 import { PRESEASON_STATUS, PITCHER_POSITIONS } from "./constants";
-import { buildBaseStatMap, transformEquipment } from "./mmolb-transform";
-import type { MmolbApiPlayer, MmolbApiPlayerRecord } from "./mmolb-api";
+import { buildBaseStatMap, isRecomposeEntry, transformEquipment } from "./mmolb-transform";
+import type { MmolbApiFeed, MmolbApiPlayer, MmolbApiPlayerRecord } from "./mmolb-api";
 import type { PlayerData, RosterPlayer } from "./types";
 
 export interface PreseasonBattingStats {
@@ -158,6 +158,35 @@ export function computePreseasonPitching(
   };
 }
 
+/**
+ * True when the player was recomposed during the current Offseason. A recompose
+ * keeps the player ID, so the Offseason record still holds the previous player's
+ * games mixed with the new player's, and the two can't be separated. A recompose
+ * earlier in the season is fine: every Offseason game came after it.
+ * Proof of a previous player: a recompose event this Offseason in the player's own
+ * feed, or any record from before this Offseason. A player simply created this
+ * Offseason has neither, and its games are all its own.
+ */
+export function wasRecomposedThisOffseason(
+  raw: MmolbApiPlayer | null,
+  records: MmolbApiPlayerRecord[],
+  currentSeasonId: string,
+  feed: MmolbApiFeed | null = null,
+): boolean {
+  const current = records.find((record) => record.SeasonID === currentSeasonId);
+  if (!current) return false;
+  // A recompose event this Offseason is direct proof; it doesn't need the birth fields.
+  const recomposeInFeed = (feed?.feed ?? []).some((entry) =>
+    isRecomposeEntry(entry) && entry.season === current.Season && entry.status === PRESEASON_STATUS,
+  );
+  if (recomposeInFeed) return true;
+  if (raw?.Birthday !== PRESEASON_STATUS || raw.Birthseason !== current.Season) return false;
+  return records.some((record) =>
+    record.Season < current.Season ||
+    (record.SeasonID === currentSeasonId && record.SeasonStatus !== PRESEASON_STATUS),
+  );
+}
+
 function playerRole(position: string | null): "batter" | "pitcher" {
   const basePosition = position?.replace(/\d+$/, "") ?? "";
   return PITCHER_POSITIONS.has(basePosition) ? "pitcher" : "batter";
@@ -174,10 +203,13 @@ export function buildPreseasonPlayerData(
   currentSeasonId: string,
   teamId: string,
   dataWarnings: string[] = [],
+  feed: MmolbApiFeed | null = null,
 ): PreseasonPlayerData {
   const position = raw?.Position ?? rosterPlayer.position ?? null;
   const role = playerRole(position);
-  const selected = records
+  const recomposed = records != null &&
+    wasRecomposedThisOffseason(raw, records, currentSeasonId, feed);
+  const selected = records && !recomposed
     ? extractPreseasonStats(records, currentSeasonId, teamId)
     : null;
   const preseasonBatting = role === "batter"
@@ -210,6 +242,7 @@ export function buildPreseasonPlayerData(
     modifications,
     mmolbPlayerId: raw?._id ?? rosterPlayer.mmolbPlayerId,
     pitches,
+    ...(recomposed ? { recomped: true } : {}),
     isBench: rosterPlayer.isBench,
     preseasonBatting,
     preseasonPitching,

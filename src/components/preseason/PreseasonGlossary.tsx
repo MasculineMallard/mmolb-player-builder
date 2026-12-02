@@ -98,6 +98,7 @@ export function PreseasonGlossaryButton() {
                 <ul className="list-disc space-y-1.5 pl-5">
                   <li>Uses the <strong className="text-foreground">first record</strong> matching both the live SeasonID and <strong className="text-foreground">Offseason</strong> status.</li>
                   <li>Missing counters in a matching record count as zero. No matching record means no sample.</li>
+                  <li>A player <strong className="text-foreground">recomposed during this Offseason</strong> keeps the old player&apos;s ID, so their Offseason record still holds the previous player&apos;s games. Those stats are hidden and the player falls back to attributes.</li>
                 </ul>
               </section>
 

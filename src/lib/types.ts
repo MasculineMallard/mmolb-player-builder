@@ -36,6 +36,8 @@ export interface PlayerData {
   pitches: PitchData[];
   gameStats?: import("./evaluator-types").GameStats | null;
   recomped?: boolean;
+  /** Time of this player's latest recompose, from their feed. null = never; absent = unknown. */
+  recomposedAt?: string | null;
   equipment?: PlayerEquipment;
 }
 
