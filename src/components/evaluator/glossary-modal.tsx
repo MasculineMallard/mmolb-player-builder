@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { MULCH_MIN_PA, MULCH_MIN_IP } from "@/lib/constants";
+import { INTUITION_MIN_PITCH_TYPES } from "@/lib/evaluator-data";
 
 export function GlossaryButton() {
   const [open, setOpen] = useState(false);
@@ -104,14 +105,14 @@ export function GlossaryButton() {
               {/* Stat tiers */}
               <section>
                 <h3 className="text-foreground font-semibold mb-1">Attribute Tiers</h3>
-                <p className="mb-1">Which stats actually move outcomes. Batter tiers are from the S15 regression (per Drake&apos;s tiering principles); pitcher tiers from Bagyilisk&apos;s S10/S11 analyses, unchanged in S15.</p>
+                <p className="mb-1">Which stats actually move outcomes. Batter tiers are from the S15 regression (per Drake&apos;s tiering principles); pitcher tiers from Bagyilisk&apos;s S10/S11 analyses, unchanged in S15. Intuition counts as T2 for pitchers with {INTUITION_MIN_PITCH_TYPES}+ pitch types (S17).</p>
                 <div className="space-y-1">
                   <div><span className="text-foreground">Batting T1:</span> Contact, Performance, Aiming, Discipline, Insight, Muscle</div>
                   <div><span className="text-foreground">Batting T2:</span> Vision, Lift, Speed, Intimidation, Determination</div>
                   <div><span className="text-foreground">Batting T3 (count zero):</span> Cunning, Selflessness, Wisdom</div>
                   <div><span className="text-foreground">Pitching T1:</span> Velocity, Control, Rotation, Stuff, Presence</div>
-                  <div><span className="text-foreground">Pitching T2:</span> Accuracy, Deception, Persuasion, Guts, Stamina</div>
-                  <div><span className="text-foreground">Pitching T3 (count zero):</span> Intuition, Defiance</div>
+                  <div><span className="text-foreground">Pitching T2:</span> Accuracy, Deception, Persuasion, Guts, Stamina, plus Intuition with {INTUITION_MIN_PITCH_TYPES}+ pitch types</div>
+                  <div><span className="text-foreground">Pitching T3 (count zero):</span> Defiance, plus Intuition with fewer than {INTUITION_MIN_PITCH_TYPES} pitch types</div>
                 </div>
               </section>
 

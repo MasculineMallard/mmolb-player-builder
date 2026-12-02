@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MULCH_MIN_PA, MULCH_MIN_IP } from "@/lib/constants";
+import { INTUITION_MIN_PITCH_TYPES } from "@/lib/evaluator-data";
 
 const RATING_TIERS = [
   { name: "STAR", range: "65+", summary: "Top ~8%. Elite build and production.", className: "border-blue-500/45 bg-blue-500/10 text-blue-400" },
@@ -144,10 +145,10 @@ export function GlossaryButton() {
 
               <section className="rounded-lg border border-border bg-background/45 p-4">
                 <SectionTitle number="04" title="Attribute Tiers" tone="yellow" />
-                <p className="mb-3 text-xs">Batter tiers use the S15 regression; pitcher tiers use Bagyilisk&apos;s S10/S11 analyses.</p>
+                <p className="mb-3 text-xs">Batter tiers use the S15 regression; pitcher tiers use Bagyilisk&apos;s S10/S11 analyses. Intuition counts as T2 for pitchers with {INTUITION_MIN_PITCH_TYPES}+ pitch types (S17).</p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div className="rounded-lg bg-secondary/55 p-3"><h4 className="mb-2 font-bold text-foreground">Batting</h4><p className="text-xs"><strong className="text-primary">T1 · full:</strong> Contact, Performance, Aiming, Discipline, Insight, Muscle</p><p className="mt-1.5 text-xs"><strong className="text-yellow-400">T2 · half:</strong> Vision, Lift, Speed, Intimidation, Determination</p><p className="mt-1.5 text-xs"><strong className="text-red-400">T3 · zero:</strong> Cunning, Selflessness, Wisdom</p></div>
-                  <div className="rounded-lg bg-secondary/55 p-3"><h4 className="mb-2 font-bold text-foreground">Pitching</h4><p className="text-xs"><strong className="text-primary">T1 · full:</strong> Velocity, Control, Rotation, Stuff, Presence</p><p className="mt-1.5 text-xs"><strong className="text-yellow-400">T2 · half:</strong> Accuracy, Deception, Persuasion, Guts, Stamina</p><p className="mt-1.5 text-xs"><strong className="text-red-400">T3 · zero:</strong> Intuition, Defiance</p></div>
+                  <div className="rounded-lg bg-secondary/55 p-3"><h4 className="mb-2 font-bold text-foreground">Pitching</h4><p className="text-xs"><strong className="text-primary">T1 · full:</strong> Velocity, Control, Rotation, Stuff, Presence</p><p className="mt-1.5 text-xs"><strong className="text-yellow-400">T2 · half:</strong> Accuracy, Deception, Persuasion, Guts, Stamina, plus Intuition with {INTUITION_MIN_PITCH_TYPES}+ pitch types</p><p className="mt-1.5 text-xs"><strong className="text-red-400">T3 · zero:</strong> Defiance, plus Intuition with fewer than {INTUITION_MIN_PITCH_TYPES} pitch types</p></div>
                 </div>
               </section>
 
