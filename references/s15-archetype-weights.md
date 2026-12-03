@@ -17,7 +17,7 @@ approval before they're written). Structure is unchanged: 3 priority stats @ 0.1
 | Bad-hit in-zone | Accuracy, Presence, Stuff | Guts, Stamina | Control, Rotation, Intuition, Persuasion |
 | Bad-hit out-of-zone | Control, Presence, Stuff | Guts, Stamina | Accuracy, Rotation, Intuition |
 
-Universal signals: **Presence MAIN in all 4**; **Intuition + Defiance always dump**; Guts/Stamina
+Universal signals: **Presence MAIN in all 4**; **Intuition + Defiance always dump** (S15 sheet; Intuition only below 4 pitch types since S17, see the S17 note below); Guts/Stamina
 always secondary ("CL doesn't need guts/stamina/defiance"). Pitch types: Strike = KnuckleCurve /
 Sweeper / Curveball (in-zone) + Splitter / Slider (out-of-zone); Bad-hit = Splitter / KnuckleCurve /
 Sinker; Cutter is never MAIN.
@@ -26,7 +26,7 @@ Sinker; Cutter is never MAIN.
 1. **Identity is preserved.** Each archetype keeps its defining stat in priority (Control Artist keeps
    control, Power Pitcher keeps velocity) — the matrix informs the OTHER two slots, it doesn't rename builds.
 2. **Presence up** into priority/secondary for every pitcher (matrix's clearest S15 signal).
-3. **Intuition + Defiance → dump** for every pitcher. Guts/Stamina secondary for stamina-dependent
+3. **Intuition + Defiance → dump** for every pitcher (Intuition only below 4 pitch types since S17). Guts/Stamina secondary for stamina-dependent
    builds (SP/workhorse), dumped for short-relief/CL.
 4. **Batters:** cunning (S15 T3) leaves priority; discipline/insight (S15 T1) enter where the build is
    OBP/contact-oriented; intimidation (now T2) softens but stays where it's the archetype identity.
@@ -51,8 +51,11 @@ Sinker; Cutter is never MAIN.
 | knuckleball_artist | stuff, rotation, deception | **presence✎**, control, guts | velocity, persuasion, intuition | +presence to secondary |
 | guts_monster | guts, rotation, **presence✎** | velocity, control, stamina | accuracy, deception, intuition | +presence; keep guts identity |
 | fastball_command | velocity, control, **presence✎** | accuracy, rotation, guts | deception, defiance, intuition | +presence; accuracy→sec |
+| arsenal_sage (S17, added 2026-12-02; shown only to pitchers with 4+ pitch types) | intuition, presence, control | stuff, rotation, velocity | defiance, persuasion, guts | new archetype from the S17 Intuition sweep; recommended pitches: all nine (more pitch types raise Intuition's payoff); pitch fit = distinct pitch types out of 6 (4 = 67%, 5 = 83%, 6 = 100%; owner, 2026-12-02) |
 
 `recommended_pitches` stay as-is (already S15-consistent with the pitch matrix); flag if you want those re-derived too.
+
+**S17 note on Intuition as a dump stat:** the "Intuition always dump" rule above (S15) now holds only below 4 pitch types. For a pitcher with 4+ pitch types, POP adds Intuition at runtime as a supporting stat on top of whatever archetype is picked, at the archetype's normal supporting target; the archetype's own supporting targets do not shrink. The `intuition` entries in `dump_stats` above are the below-4 case.
 
 ## BATTERS (current → proposed). ✎ = changed slot.
 

@@ -303,14 +303,37 @@ export const usePlayerStore = create<PlayerStore>()(
             set({ loading: false });
             return;
           }
+          const cleanup = forgetRecomposedBuild(get(), player);
+          // A shared link's archetype outranks the recompose cleanup. When this player has no
+          // saved pick of their own, the link's pick is saved as theirs so the dropdown restores
+          // it like one (the Arsenal Sage gate opens only for a player's own pick, never the
+          // last-used fallback). A pick the user already saved always wins, so reloading a link
+          // URL never overwrites it. Custom builds can't travel in a link, so "__custom" is not saved.
+          const playerId = player.mmolbPlayerId;
+          const picks = cleanup.playerArchetypes ?? get().playerArchetypes;
+          const savesLinkPick = !!requestedArchetypeId && requestedArchetypeId !== "__custom" && !(playerId in picks);
+          const linked = requestedArchetypeId
+            ? {
+                archetypeId: requestedArchetypeId,
+                ...(savesLinkPick
+                  ? {
+                      playerArchetypes: { ...picks, [playerId]: requestedArchetypeId },
+                      playerBuildStamps: stampPiece(
+                        { player, playerBuildStamps: cleanup.playerBuildStamps ?? get().playerBuildStamps },
+                        playerId,
+                        playerId,
+                      ),
+                    }
+                  : {}),
+              }
+            : {};
           set({
             player,
             loading: false,
             error: null,
             recentPlayers: addToRecent(get().recentPlayers, player),
-            ...forgetRecomposedBuild(get(), player),
-            // A shared link's archetype outranks the recompose cleanup above.
-            ...(requestedArchetypeId ? { archetypeId: requestedArchetypeId } : {}),
+            ...cleanup,
+            ...linked,
           });
         } catch (e) {
           if (isAbortError(e)) {

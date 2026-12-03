@@ -11,6 +11,7 @@ import { join } from "path";
 import type { PercentileEntry } from "./evaluator-types";
 import { buildBaseStatMap } from "./mmolb-transform";
 import { computeAttributeRatio } from "./evaluator";
+import { STAT_TIERS_VERSION, pitchTypeCount } from "./evaluator-data";
 
 // ── Disk cache path ──
 
@@ -25,22 +26,42 @@ interface PercentileCache {
   attributes: Record<string, PercentileEntry[]>;
   computedAt: string;
   playerCount: { batters: number; pitchers: number; attrSampled: number };
+  /** STAT_TIERS_VERSION the attribute tables were built under. */
+  tiersVersion?: string;
 }
 
 let cached: PercentileCache | null = null;
 let isRefreshing = false;
 let lastError: string | null = null;
 let lastDiskCheck = 0;
+let loggedStaleTiers = false;
 
 // How often a reader re-reads the disk cache to pick up another instance's refresh.
 const DISK_RECHECK_MS = 60_000;
 
 // ── Disk persistence ──
 
+/** True when a cache's attribute tables were built under the current stat tiers. */
+export function isCacheForCurrentTiers(data: { tiersVersion?: string }): boolean {
+  return data.tiersVersion === STAT_TIERS_VERSION;
+}
+
 function loadFromDisk(): PercentileCache | null {
   try {
     const raw = readFileSync(CACHE_FILE, "utf-8");
     const data: PercentileCache = JSON.parse(raw);
+    if (!isCacheForCurrentTiers(data)) {
+      // Only the attribute tables depend on the tiers: keep batting/pitching, drop the
+      // attribute tables (scoring falls back to /0.85) until the startup refresh rebuilds
+      // them. The old stamp stays so the scheduler knows to refresh. Log once per process.
+      if (!loggedStaleTiers) {
+        loggedStaleTiers = true;
+        console.log(
+          `[percentiles] Dropping disk cache attribute tables: built under tiers ${data.tiersVersion ?? "(none)"}, current is ${STAT_TIERS_VERSION}`,
+        );
+      }
+      data.attributes = {};
+    }
     if (data.batting && data.pitching && data.computedAt) return data;
   } catch (err) {
     // ENOENT (no cache written yet) is expected on first run; surface anything
@@ -137,6 +158,7 @@ interface ApiFullPlayer {
   AugmentHistory: { attribute: string; amount: number }[];
   Position: string;
   PositionType: string;
+  PitchTypes?: string[];
 }
 
 interface ApiTeam {
@@ -278,10 +300,13 @@ async function runRefresh(): Promise<void> {
     console.log(`[percentiles] Sampling ${samplePlayerIds.length} players for attribute percentiles...`);
 
     // Attribute "quality" is the tier-weighted ratio (T1=1.0, T2=0.5, T3=0). Uses the
-    // SHARED computeAttributeRatio so the percentile table this builds (BATTER_ATTR /
-    // PITCHER_ATTR) always matches the tiers the app scores against — no third copy to
-    // drift. When STAT_TIERS changes, this table regenerates under the new tiers on the
-    // next refresh (blocker #3).
+    // SHARED computeAttributeRatio, with each pitcher's distinct pitch-type count so the
+    // conditional Intuition tier applies, so the percentile table this builds
+    // (BATTER_ATTR / PITCHER_ATTR) always matches the tiers the app scores against — no
+    // third copy to drift. Each cache is stamped with STAT_TIERS_VERSION; the disk loader
+    // drops the attribute tables of a cache with another stamp and the scheduler refreshes
+    // on startup, so a tier change rebuilds this table on the first boot after deploy
+    // instead of scoring against stale tiers (blocker #3).
     const batterAttrQualities: number[] = [];
     const pitcherAttrQualities: number[] = [];
 
@@ -296,7 +321,8 @@ async function runRefresh(): Promise<void> {
         if (r.status !== "fulfilled") continue;
         const attrs = buildBaseStatMap(r.value);
         const isPitcher = batch[j].isPitcher;
-        const quality = computeAttributeRatio(attrs, isPitcher ? "pitcher" : "batter");
+        const pitchCount = isPitcher ? pitchTypeCount(r.value.PitchTypes?.map((name) => ({ name }))) : 0;
+        const quality = computeAttributeRatio(attrs, isPitcher ? "pitcher" : "batter", pitchCount);
         if (quality > 0) {
           if (isPitcher) pitcherAttrQualities.push(quality);
           else batterAttrQualities.push(quality);
@@ -338,6 +364,7 @@ async function runRefresh(): Promise<void> {
       attributes: attributeTables,
       computedAt: new Date().toISOString(),
       playerCount: { batters: batterLines.length, pitchers: pitcherLines.length, attrSampled: batterAttrQualities.length + pitcherAttrQualities.length },
+      tiersVersion: STAT_TIERS_VERSION,
     };
 
     // Drop empty tables (e.g. sparse early-season SB%) so nothing downstream
@@ -417,8 +444,11 @@ export function startPercentileScheduler(): void {
 
   const REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
   const cacheAge = cached ? Date.now() - new Date(cached.computedAt).getTime() : Infinity;
-  if (cacheAge > REFRESH_INTERVAL_MS) {
-    console.log("[percentiles] Cache stale or missing, auto-refreshing on startup...");
+  const oldTiers = cached !== null && !isCacheForCurrentTiers(cached);
+  if (cacheAge > REFRESH_INTERVAL_MS || oldTiers) {
+    console.log(oldTiers
+      ? "[percentiles] Cache built under old stat tiers, auto-refreshing on startup..."
+      : "[percentiles] Cache stale or missing, auto-refreshing on startup...");
     setTimeout(() => { if (!isRefreshing) { isRefreshing = true; void runRefresh(); } }, 5000);
   }
   setInterval(() => {

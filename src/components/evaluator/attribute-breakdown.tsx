@@ -1,9 +1,8 @@
-import { STAT_TIERS, ROLE_STATS } from "@/lib/evaluator-data";
+import { getStatTiers, ROLE_STATS } from "@/lib/evaluator-data";
 import { STAT_DISPLAY_MAX } from "@/lib/utils";
 import type { PlayerRole } from "@/lib/evaluator-types";
 
-function tierLabel(stat: string, role: PlayerRole): { tier: string; color: string } {
-  const tiers = STAT_TIERS[role];
+function tierLabel(stat: string, tiers: ReturnType<typeof getStatTiers>): { tier: string; color: string } {
   if (tiers.T1.includes(stat)) return { tier: "T1", color: "var(--chart-1)" };
   if (tiers.T2.includes(stat)) return { tier: "T2", color: "var(--muted-foreground)" };
   return { tier: "T3", color: "var(--muted-foreground)" };
@@ -22,16 +21,19 @@ function barColor(value: number, tier: string): string {
 export function AttributeBreakdown({
   stats,
   role,
+  pitchCount = 0,
 }: {
   stats: Record<string, number>;
   role: PlayerRole;
+  pitchCount?: number;
 }) {
   const roleStats = ROLE_STATS[role];
+  const tiers = getStatTiers(role, pitchCount);
 
   // Sort: T1 first, then T2, then T3. Within tier, sort by value descending.
   const sorted = [...roleStats].sort((a, b) => {
-    const ta = tierLabel(a, role);
-    const tb = tierLabel(b, role);
+    const ta = tierLabel(a, tiers);
+    const tb = tierLabel(b, tiers);
     const tierOrder = { T1: 0, T2: 1, T3: 2 };
     const ao = tierOrder[ta.tier as keyof typeof tierOrder] ?? 3;
     const bo = tierOrder[tb.tier as keyof typeof tierOrder] ?? 3;
@@ -48,7 +50,7 @@ export function AttributeBreakdown({
       <div className="space-y-1">
         {sorted.map((stat) => {
           const value = stats[stat] ?? 0;
-          const { tier, color } = tierLabel(stat, role);
+          const { tier, color } = tierLabel(stat, tiers);
           const pct = Math.min(100, (value / STAT_DISPLAY_MAX) * 100);
           const isT3 = tier === "T3";
 

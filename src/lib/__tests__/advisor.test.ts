@@ -1,8 +1,11 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   recommendStatPriorities,
   recommendBoonsByLevel,
   scoreBoons,
+  type BoonData,
 } from "../advisor";
 import type { Archetype } from "../types";
 
@@ -112,6 +115,51 @@ describe("scoreBoons source magnitudes", () => {
     );
     expect(score.absoluteGain).toBe(100);
     expect(score.absoluteLoss).toBe(20);
+  });
+});
+
+describe("scoreBoons conditional Intuition tier (4+ pitch types)", () => {
+  // Real boon records: Elvish +25% Intuition / -10% Persuasion; Spotlight +25% Presence / -10% Intuition.
+  const boonsRaw = JSON.parse(readFileSync(join(process.cwd(), "public/data/boons_merged.json"), "utf-8"));
+  const boonList: BoonData[] = [...(boonsRaw.lesser_boons ?? []), ...(boonsRaw.greater_boons ?? [])];
+  const stats = { presence: 200, persuasion: 100, intuition: 300 };
+  const find = (pitchCount: number | undefined, name: string) => {
+    const scored = pitchCount === undefined
+      ? scoreBoons(stats, "pitcher", [], boonList)
+      : scoreBoons(stats, "pitcher", [], boonList, pitchCount);
+    const entry = scored.find((b) => b.boonName === name);
+    if (!entry) throw new Error(`${name} missing from scoreBoons output`);
+    return entry;
+  };
+
+  it("Elvish (+Intuition) scores its bonus at T3 with 3 pitch types and T2 with 4", () => {
+    expect(find(3, "Elvish").bonusTier).toBe("T3");
+    expect(find(4, "Elvish").bonusTier).toBe("T2");
+    // gain 300 * 0.25 = 75; loss 100 * 0.10 = 10 at Persuasion T2 (2.0)
+    expect(find(3, "Elvish").score).toBeCloseTo(0.8 * 75 - 2.0 * 10, 9);
+    expect(find(4, "Elvish").score).toBeCloseTo(2.0 * 75 - 2.0 * 10, 9);
+  });
+
+  it("Spotlight (-Intuition) costs more with 4 pitch types", () => {
+    const three = find(3, "Spotlight");
+    const four = find(4, "Spotlight");
+    expect(three.penaltyTier).toBe("T3");
+    expect(four.penaltyTier).toBe("T2");
+    // gain 200 * 0.25 = 50 at Presence T1 (3.0); loss 300 * 0.10 = 30
+    expect(three.score).toBeCloseTo(3.0 * 50 - 0.8 * 30, 9);
+    expect(four.score).toBeCloseTo(3.0 * 50 - 2.0 * 30, 9);
+    expect(four.score).toBeLessThan(three.score);
+  });
+
+  it("defaults to the old behaviour (0 pitch types)", () => {
+    expect(find(undefined, "Elvish")).toEqual(find(0, "Elvish"));
+    expect(find(undefined, "Spotlight")).toEqual(find(3, "Spotlight"));
+    expect(find(undefined, "Elvish").bonusTier).toBe("T3");
+  });
+
+  it("leaves batter boon scoring unchanged by pitch count", () => {
+    const batterStats = { contact: 200, muscle: 150, wisdom: 100 };
+    expect(scoreBoons(batterStats, "batter", [], boonList, 6)).toEqual(scoreBoons(batterStats, "batter", [], boonList));
   });
 });
 

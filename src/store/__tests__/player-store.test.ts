@@ -461,7 +461,59 @@ describe("saved build after a recompose", () => {
 
     const state = usePlayerStore.getState();
     expect(state.playerTargetOverrides).toEqual({ "p2::contact": { contact: 400 } });
-    expect(state.playerArchetypes).toEqual({ p2: "contact" });
+    // The link's pick is saved as the new player's own pick, stamped for the new player.
+    expect(state.playerArchetypes).toEqual({ p1: "power", p2: "contact" });
+    expect(state.playerBuildStamps).toEqual({ p1: SECOND, p2: "never", "p2::contact::contact": "never" });
     expect(state.archetypeId).toBe("power");
+  });
+
+  it("importPlayer saves a shared link's archetype as that player's pick", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(parallax) });
+    await act(async () => {
+      await usePlayerStore.getState().importPlayer("p1", "arsenal_sage");
+    });
+    const state = usePlayerStore.getState();
+    expect(state.archetypeId).toBe("arsenal_sage");
+    expect(state.playerArchetypes).toEqual({ p1: "arsenal_sage" });
+    expect(state.playerBuildStamps).toEqual({ p1: "never" });
+  });
+
+  it("a link never overwrites the player's own saved pick, so reloading the link URL keeps the user's choice", async () => {
+    // Open the link (no pick yet: the link's pick is saved), then the user picks something else.
+    mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(parallax) });
+    await act(async () => {
+      await usePlayerStore.getState().importPlayer("p1", "power_pitcher");
+    });
+    act(() => { usePlayerStore.getState().setPlayerArchetype("p1", "control_artist"); });
+
+    // Reload: the same link import runs again.
+    mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(parallax) });
+    await act(async () => {
+      await usePlayerStore.getState().importPlayer("p1", "power_pitcher");
+    });
+    const state = usePlayerStore.getState();
+    expect(state.playerArchetypes).toEqual({ p1: "control_artist" });
+    expect(state.archetypeId).toBe("power_pitcher"); // last-used only; the saved pick wins on restore
+  });
+
+  it("a custom-build link is not saved as the player's pick", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(parallax) });
+    await act(async () => {
+      await usePlayerStore.getState().importPlayer("p1", "__custom");
+    });
+    const state = usePlayerStore.getState();
+    expect(state.playerArchetypes).toEqual({});
+    expect(state.playerBuildStamps).toEqual({});
+  });
+
+  it("importPlayer without a link leaves the saved picks alone", async () => {
+    act(() => { usePlayerStore.setState({ archetypeId: "power", playerArchetypes: { p2: "contact" } }); });
+    mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(parallax) });
+    await act(async () => {
+      await usePlayerStore.getState().importPlayer("p1");
+    });
+    const state = usePlayerStore.getState();
+    expect(state.archetypeId).toBe("power");
+    expect(state.playerArchetypes).toEqual({ p2: "contact" });
   });
 });

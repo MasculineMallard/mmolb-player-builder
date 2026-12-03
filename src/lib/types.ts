@@ -11,6 +11,10 @@ export interface Archetype {
   stat_targets?: Record<string, number>;
   equipment_priority?: string[];
   equipment_affixes?: string[];
+  /** Supporting stats added at runtime (not in the published archetype); sized on top and left out of fit %. */
+  runtime_secondary_stats?: string[];
+  /** Built around Intuition; offered only to pitchers at or above the Intuition pitch-type cutoff. */
+  intuition_build?: boolean;
 }
 
 export interface PitchData {

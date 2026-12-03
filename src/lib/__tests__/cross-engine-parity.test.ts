@@ -34,8 +34,14 @@ const posDefense = JSON.parse(
   readFileSync(join(process.cwd(), "public/data/archetypes/position_defense_weights.json"), "utf-8"),
 ) as PositionDefenseMap;
 
-function rate(fx: { role: PlayerRole; stats: Record<string, number>; level: number; position: string; has_stats?: boolean }) {
+// Fixture `pitch_count` n becomes n distinct pitch names (Python counts PitchTypes the same way).
+const PITCH_NAMES = ["ff", "sl", "ch", "cu", "si", "fc", "kc", "fs", "st"];
+
+function rate(fx: { role: PlayerRole; stats: Record<string, number>; level: number; position: string; has_stats?: boolean; pitch_count?: number }) {
   const player = { stats: fx.stats, level: fx.level, position: fx.position, lesserBoons: [], greaterBoons: [] } as unknown as PlayerData;
+  if (fx.pitch_count != null) {
+    player.pitches = PITCH_NAMES.slice(0, fx.pitch_count).map((name) => ({ name, frequency: 0.25 }));
+  }
   const attr = computeAttributeScore(player, fx.role); // no percentile tables -> /0.85 fallback (matches Python)
   const growth = computeGrowthScore(player);
   const stats = fx.has_stats ? 50 : null; // Python uses a flat 50 when has_stats; fixtures are no-stats
@@ -45,7 +51,14 @@ function rate(fx: { role: PlayerRole; stats: Record<string, number>; level: numb
 }
 
 describe("cross-engine parity (TS evaluator vs Python sample_eval)", () => {
-  for (const key of ["batter", "pitcher"] as const) {
+  const keys = Object.keys(fixture).filter((k) => !k.startsWith("_"));
+
+  it("covers the original cases plus the 3 vs 4 pitch-type pair, each with an expected rating", () => {
+    expect(keys).toEqual(expect.arrayContaining(["batter", "pitcher", "pitcher_3pitch", "pitcher_4pitch"]));
+    for (const key of keys) expect(expected[key], `missing expected for ${key}`).toBeDefined();
+  });
+
+  for (const key of keys) {
     it(`${key}: TS reproduces the Python-generated rating exactly`, () => {
       const got = rate(fixture[key]);
       expect(got).toEqual({

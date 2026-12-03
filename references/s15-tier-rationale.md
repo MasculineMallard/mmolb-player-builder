@@ -45,11 +45,13 @@ intimidation T1→T2; cunning T2→T3. aiming holds T1 over vision per **P2**.
 | velocity, control, rotation, stuff, presence | **T1** | unchanged; the proven pitcher core |
 | accuracy | **T2** | **reversed** the proposed accuracy→T1 promotion (**P1**): it rested on a patch-note buff; the regression (Σ≈0.027) does not prove T1. Stays T2 as a "watch." |
 | deception, persuasion, guts, stamina | T2 | unchanged |
-| intuition, defiance | T3 | unchanged. Intuition's real effect is the multi-pitch all-attribute bonus, invisible to a per-season attribute regression — a **conditional bonus** is deferred to PR-H, not a tier move. defiance ≈ 0. |
+| intuition, defiance | T3 | unchanged in S15. Intuition's real effect is the multi-pitch all-attribute bonus, invisible to a per-season attribute regression — a **conditional bonus** was deferred to PR-H, not a tier move. defiance ≈ 0. **S17 update below: Intuition is now conditional (T2 at 4+ pitch types, T3 below), via `conditional` in `src/data/stat-tiers.json`; this replaces the deferred PR-H.** |
 
 The only pitcher-side change in PR-A is **reconciling `sample_eval.py` to this (unchanged) set** —
 Python had wrongly ended PITCHER_T1 with `deception`, put `presence` in T2, and left `accuracy`
 at weight-0. All three surfaces now read the same JSON.
+
+**S17 update (2026-12-02).** Intuition is now conditional: **T2 (counts half) for pitchers with 4 or more pitch types, T3 (counts zero) below 4.** Batters have no Intuition. It is realized through `conditional` in `src/data/stat-tiers.json`, so the single source above still holds. This replaces the deferred PR-H. Basis: the S17 patch notes (2026-11-13) raised Intuition's effect 9900%, and a sweep of 3,908 qualified S17 regular-season pitchers (`plans/intuition-tiers/sweep-s17/REPORT.md`) found that for 4-6 pitch pitchers +1 SD Intuition (86 pts) goes with +0.55 pp K% and -0.12 runs per 27 outs (p < .0001, replicated in both halves), versus no effect at 1-2 pitch types and about half at 3. Run value per 100 pts is 0.11 at 4 pitches, 0.13 at 5 and 0.23 at 6, about the same as velocity or stamina and a third of presence. The S15 text above stays as history.
 
 ## Distribution impact — measured on the REAL app engine (not Python /0.85)
 

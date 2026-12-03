@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { createJsonCache, isNonArrayObject } from "@/lib/json-cache";
 import { computePitchFitPct, computeArchetypeFitPct } from "@/lib/optimizer";
+import { pitchTypeCount } from "@/lib/evaluator-data";
+import { isArchetypeAvailable } from "@/lib/intuition-support";
 import type { Archetype, PitchTypesMap } from "@/lib/types";
 
 interface ArchetypeMap {
@@ -28,6 +30,7 @@ export interface RankedArchetype {
  * so it's the primary signal), then stat-fit as the tiebreak, then key for stability.
  * Archetypes with no pitch-fit data sort last. Pure + exported for direct testing.
  * Uses the SAME fit functions the dropdown uses, so the two agree on #1 (review #8).
+ * Intuition builds below the pitch-type cutoff are skipped, as in the dropdown.
  */
 export function rankArsenalArchetypes(
   archetypes: ArchetypeMap,
@@ -36,7 +39,9 @@ export function rankArsenalArchetypes(
   pitchTypes: PitchTypesMap,
   level: number,
 ): RankedArchetype[] {
-  const ranked: RankedArchetype[] = Object.entries(archetypes).map(([key, arch]) => ({
+  const pitchCount = pitchTypeCount(playerPitches.map((name) => ({ name })));
+  const available = Object.entries(archetypes).filter(([, arch]) => isArchetypeAvailable(arch, pitchCount));
+  const ranked: RankedArchetype[] = available.map(([key, arch]) => ({
     key,
     arch,
     pitchFit: computePitchFitPct(playerPitches, arch, pitchTypes),
