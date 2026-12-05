@@ -40,6 +40,7 @@ export async function GET(
           id,
           warnings,
           feedResult.status === "fulfilled" ? feedResult.value ?? null : null,
+          state.SeasonStatus,
         );
       }));
       players.push(...loaded);

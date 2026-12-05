@@ -295,4 +295,62 @@ describe("buildPreseasonPlayerData recompose handling", () => {
     expect(result.recomped).toBeUndefined();
     expect(result.preseasonPitching?.outs).toBe(26);
   });
+
+  it("keeps the same-ID Offseason line across a salon-only rename", () => {
+    const raw = {
+      ...pitcher(16, "Offseason"), FirstName: "New", LastName: "Name",
+      Stats: { [TEAM_ID]: { outs: 500 } },
+    };
+    const feed = { feed: [{
+      _id: "rename", ts: "2026-12-05T16:00:00Z", type: "augment", season: 17, status: "Offseason",
+      text: "Marilyn Curtis visited the Restylist Salon and emerged as New Name with fresh tastes.",
+    }] };
+    const result = buildPreseasonPlayerData(rosterPitcher, raw, history, CURRENT_SEASON_ID, TEAM_ID, [], feed, "Offseason");
+
+    expect(result.name).toBe("New Name");
+    expect(result.recomped).toBeUndefined();
+    expect(result.preseasonPitching?.outs).toBe(26);
+  });
+
+  it("recovers a recomposed batter's current-team PA without using another team's stats", () => {
+    const rosterBatter = { ...rosterPitcher, position: "SS" };
+    const raw = {
+      ...pitcher(17, "Offseason"), Position: "SS",
+      Stats: {
+        [TEAM_ID]: { plate_appearances: 18, at_bats: 15, singles: 3, doubles: 2, walked: 3 },
+        "other-team": { plate_appearances: 50 },
+      },
+    };
+    const records = [history[1], {
+      ...history[2],
+      Stats: { [TEAM_ID]: { plate_appearances: 45, at_bats: 40, singles: 8, doubles: 5, walked: 5 } },
+    }];
+    const result = buildPreseasonPlayerData(rosterBatter, raw, records, CURRENT_SEASON_ID, TEAM_ID, [], null, "Offseason");
+
+    expect(result.recomped).toBeUndefined();
+    expect(result.sampleSize).toEqual({ PA: 18, outs: 0 });
+    expect(result.preseasonBatting?.OPS).toBeCloseTo(8 / 18 + 7 / 15);
+  });
+
+  it.each([
+    ["the current-build line is for another team", "Offseason", { "other-team": { outs: 12 } }],
+    ["the current build has no recorded outs", "Offseason", { [TEAM_ID]: { outs: 0 } }],
+    ["the live counts exceed the Offseason record", "Offseason", { [TEAM_ID]: { outs: 12, earned_runs: 9 } }],
+    ["the live phase is no longer Offseason", "Preseason", { [TEAM_ID]: { outs: 12 } }],
+  ] as [string, string, NonNullable<MmolbApiPlayer["Stats"]>][])("withholds mixed stats when %s", (_case, phase, Stats) => {
+    const result = buildPreseasonPlayerData(
+      rosterPitcher, { ...pitcher(17, "Offseason"), Stats }, history, CURRENT_SEASON_ID, TEAM_ID, [], null, phase,
+    );
+    expect(result.recomped).toBe(true);
+    expect(result.preseasonPitching).toBeNull();
+    expect(result.sampleSize.outs).toBe(0);
+  });
+
+  it("does not recover a current-build line across a season rollover with cached state", () => {
+    const records = [...history, seasonRecord(18, "s18", "Regular Season")];
+    const raw = { ...pitcher(17, "Offseason"), Stats: { [TEAM_ID]: { outs: 12 } } };
+    const result = buildPreseasonPlayerData(rosterPitcher, raw, records, CURRENT_SEASON_ID, TEAM_ID, [], null, "Offseason");
+    expect(result.recomped).toBe(true);
+    expect(result.preseasonPitching).toBeNull();
+  });
 });

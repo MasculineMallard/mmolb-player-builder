@@ -92,6 +92,53 @@ describe("GET /api/teams/[id]/preseason", () => {
     expect(body[0]).toMatchObject({ recomped: true, preseasonBatting: null, sampleSize: { PA: 0, outs: 0 }, dataWarnings: [] });
   });
 
+  it("preserves the entire pitching line when Dude Karapetyan is renamed Lori Lugo", async () => {
+    mockFetchState.mockResolvedValue({ SeasonID: "season-17", Day: 405, SeasonStatus: "Offseason" });
+    mockGetTeamRoster.mockResolvedValue([{
+      mmolbPlayerId: "player-1", firstName: "Dude", lastName: "Karapetyan", name: "Dude Karapetyan",
+      level: 23, slot: "SP4", position: "SP", isBench: false,
+    }]);
+    // S17 Pueblo snapshot: the 139-out record still includes Parallax's 26 outs.
+    const playerBeforeRename = {
+      _id: "player-1", FirstName: "Dude", LastName: "Karapetyan", Level: 23, Position: "SP",
+      Birthseason: 17, Birthday: "Offseason", BaseAttributeBonuses: [],
+      Stats: { "team-1": { outs: 113, earned_runs: 23, hits_allowed: 40, walks: 16, strikeouts: 35, home_runs_allowed: 9 } },
+    } as unknown as MmolbApiPlayer;
+    mockFetchPlayer.mockResolvedValue(playerBeforeRename);
+    mockFetchPlayerRecord.mockResolvedValue({ records: [{
+      FirstName: "Parallax", LastName: "Wolfbox", PlayerID: "player-1", Season: 17,
+      SeasonID: "season-17", SeasonStatus: "Offseason", _id: "record-1",
+      Stats: { "team-1": { outs: 139, earned_runs: 31, hits_allowed: 51, walks: 19, strikeouts: 47, home_runs_allowed: 13 } },
+    }] });
+    const earlierEvent = { _id: "recompose", ts: "2026-12-01T21:42:04Z", type: "augment", season: 17, status: "Offseason", day: 314,
+      text: "Parallax Wolfbox was Recomposed into Parallax Wolfbox." };
+    mockFetchPlayerFeed.mockResolvedValue({ has_more: false, feed: [earlierEvent] });
+    const loadTeam = () => GET(new NextRequest("http://localhost/pop/api/teams/team-1/preseason"),
+      { params: Promise.resolve({ id: "team-1" }) });
+    const before = (await (await loadTeam()).json())[0];
+    expect(before.name).toBe("Dude Karapetyan");
+
+    mockFetchPlayer.mockResolvedValue({ ...playerBeforeRename, FirstName: "Lori", LastName: "Lugo" });
+    mockFetchPlayerFeed.mockResolvedValue({ has_more: false, feed: [
+      { _id: "rename", ts: "2026-12-05T16:22:08Z", type: "augment", season: 17, status: "Offseason", day: 405,
+        text: "Dude Karapetyan visited the Restylist Salon and emerged as Lori Lugo with fresh tastes." },
+      earlierEvent,
+    ] });
+
+    const response = await loadTeam();
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body[0]).toMatchObject({
+      name: "Lori Lugo", sampleSize: { PA: 0, outs: 113 },
+      preseasonPitching: { outs: 113, earnedRuns: 23, hitsAllowed: 40, walks: 16, strikeouts: 35, homeRunsAllowed: 9 },
+    });
+    expect(body[0].recomped).toBeUndefined();
+    expect(body[0].preseasonPitching).toEqual(before.preseasonPitching);
+    expect(body[0].sampleSize).toEqual(before.sampleSize);
+    expect(body[0].preseasonPitching.ERA).toBeCloseTo(23 * 27 / 113);
+  });
+
   it("still loads when the feed is down", async () => {
     mockFetchPlayer.mockRejectedValue(new Error("player endpoint down"));
     mockFetchPlayerRecord.mockResolvedValue({ records: [] });
