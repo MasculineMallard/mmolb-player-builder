@@ -53,6 +53,12 @@ export interface PreseasonPlayerData extends PlayerData {
 
 type RawStats = Record<string, number>;
 
+function findOffseasonRecord(records: MmolbApiPlayerRecord[], seasonId: string) {
+  return records.find((record) =>
+    record.SeasonStatus === PRESEASON_STATUS && record.SeasonID === seasonId,
+  );
+}
+
 /**
  * Select exactly the first current-season Offseason entry.
  * Both keys are required: status-only selection can silently reuse stale data.
@@ -71,11 +77,7 @@ export function extractPreseasonStats(
   currentSeasonId: string,
   teamId?: string,
 ): Record<string, RawStats> | RawStats | null {
-  const match = records.find(
-    (record) =>
-      record.SeasonStatus === PRESEASON_STATUS &&
-      record.SeasonID === currentSeasonId,
-  );
+  const match = findOffseasonRecord(records, currentSeasonId);
   if (!match) return null;
   return teamId == null ? match.Stats : match.Stats[teamId] ?? null;
 }
@@ -83,6 +85,19 @@ export function extractPreseasonStats(
 function stat(stats: RawStats, key: string): number {
   const value = stats[key];
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function recoverCurrentBuildStats(
+  liveStats: RawStats | undefined,
+  offseasonStats: RawStats | null,
+  sampleKey: "outs" | "plate_appearances",
+): RawStats | null {
+  if (!liveStats || !offseasonStats || stat(liveStats, sampleKey) <= 0) return null;
+  // Both endpoints must agree that these counters fit inside this team's Offseason line.
+  // If one response lags or has a different window, keep the attribute fallback.
+  return Object.entries(liveStats).every(([key, value]) =>
+    Number.isSafeInteger(value) && value >= 0 && value <= stat(offseasonStats, key),
+  ) ? liveStats : null;
 }
 
 /** Missing keys in an existing MMOLB stat block mean zero; no block means no sample. */
@@ -160,9 +175,8 @@ export function computePreseasonPitching(
 
 /**
  * True when the player was recomposed during the current Offseason. A recompose
- * keeps the player ID, so the Offseason record still holds the previous player's
- * games mixed with the new player's, and the two can't be separated. A recompose
- * earlier in the season is fine: every Offseason game came after it.
+ * keeps the player ID, so the Offseason record can mix the old and new player's
+ * games. A recompose earlier in the season is fine: every Offseason game came after it.
  * Proof of a previous player: a recompose event this Offseason in the player's own
  * feed, or any record from before this Offseason. A player simply created this
  * Offseason has neither, and its games are all its own.
@@ -194,7 +208,9 @@ function playerRole(position: string | null): "batter" | "pitcher" {
 
 /**
  * Combine roster identity, live base attributes, and the selected Offseason block.
- * This deliberately never reads raw.Stats or PlayerData.gameStats for game production.
+ * The live player counters reset on a recompose. Only use them when the new
+ * build was born during this still-open Offseason, so they cannot include play
+ * from another phase. Names are display-only for both sources.
  */
 export function buildPreseasonPlayerData(
   rosterPlayer: RosterPlayer,
@@ -204,14 +220,22 @@ export function buildPreseasonPlayerData(
   teamId: string,
   dataWarnings: string[] = [],
   feed: MmolbApiFeed | null = null,
+  liveSeasonStatus?: string,
 ): PreseasonPlayerData {
   const position = raw?.Position ?? rosterPlayer.position ?? null;
   const role = playerRole(position);
   const recomposed = records != null &&
     wasRecomposedThisOffseason(raw, records, currentSeasonId, feed);
-  const selected = records && !recomposed
-    ? extractPreseasonStats(records, currentSeasonId, teamId)
-    : null;
+  const offseasonRecord = records && findOffseasonRecord(records, currentSeasonId);
+  const offseasonStats = offseasonRecord?.Stats[teamId] ?? null;
+  let selected = offseasonStats;
+  if (recomposed) {
+    selected = liveSeasonStatus === PRESEASON_STATUS && offseasonRecord &&
+      raw?.Birthday === PRESEASON_STATUS && raw.Birthseason === offseasonRecord.Season &&
+      !records.some((record) => record.Season > offseasonRecord.Season)
+      ? recoverCurrentBuildStats(raw.Stats?.[teamId], offseasonStats, role === "pitcher" ? "outs" : "plate_appearances")
+      : null;
+  }
   const preseasonBatting = role === "batter"
     ? computePreseasonBatting(selected)
     : null;
@@ -242,7 +266,8 @@ export function buildPreseasonPlayerData(
     modifications,
     mmolbPlayerId: raw?._id ?? rosterPlayer.mmolbPlayerId,
     pitches,
-    ...(recomposed ? { recomped: true } : {}),
+    // The Plotter's recompose notice identifies rows that still lack a clean sample.
+    ...(recomposed && !selected ? { recomped: true } : {}),
     isBench: rosterPlayer.isBench,
     preseasonBatting,
     preseasonPitching,
