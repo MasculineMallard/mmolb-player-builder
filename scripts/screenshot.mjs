@@ -54,7 +54,7 @@ try {
   server = startServer();
   if (!(await waitForServer())) throw new Error(`server never became ready at ${TARGET}`);
 
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ channel: "chrome", chromiumSandbox: true });
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const res = await page.goto(TARGET, { waitUntil: "load", timeout: 30000 });
   await page.waitForTimeout(1500); // let hydration/render settle

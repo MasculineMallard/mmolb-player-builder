@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fixture from "@/lib/__tests__/__fixtures__/ballparks-cricket-clover-2026-12-08.json";
+import { PROBABLE_DEFAULT, summarizeParks, type BallparkTeam, type LiveBallpark } from "@/lib/ballpark";
+import type { BallparksPayload } from "@/lib/ballpark-data";
+import { DirtDiaryView, formatAsOf } from "../DirtDiaryView";
+
+const search = vi.hoisted(() => ({ value: "" }));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(search.value),
+}));
+
+const CRICKET = "6805db0cac48194de3cd3fec";
+const CLOVER = "6805db0cac48194de3cd3fe4";
+const PUEBLO = "6855b2eed613545fed9fce66";
+
+const cricket = fixture.leagues.Cricket as BallparkTeam[];
+const clover = fixture.leagues.Clover as BallparkTeam[];
+
+const payload: BallparksPayload = {
+  asOf: "2026-12-08T06:26:42Z",
+  season: 18,
+  game: summarizeParks([...cricket, ...clover]),
+  leagues: [
+    { id: CLOVER, name: "Clover", emoji: "☘️", color: "39993a", type: "Greater", summary: summarizeParks(clover), teams: clover },
+    { id: CRICKET, name: "Cricket", emoji: "🦗", color: "4a8546", type: "Lesser", summary: summarizeParks(cricket), teams: cricket },
+  ],
+  probableDefault: PROBABLE_DEFAULT,
+};
+
+const PUEBLO_RELICS = ["greater-shining", "greater-joyful", "lesser-joyful", "lesser-shining", "lesser-joyful"];
+
+function liveFor(id: string): LiveBallpark {
+  const row = [...cricket, ...clover].find((t) => t.id === id)!;
+  return { ...row, relics: id === PUEBLO ? PUEBLO_RELICS : [] };
+}
+
+const fetchMock = vi.fn(async (url: string) => {
+  if (url === "/pop/api/ballparks") return { ok: true, json: async () => payload };
+  const m = url.match(/^\/pop\/api\/teams\/([^/]+)\/ballpark$/);
+  if (m) return { ok: true, json: async () => liveFor(decodeURIComponent(m[1])) };
+  return { ok: false, status: 404, json: async () => ({}) };
+});
+
+beforeEach(() => {
+  search.value = "";
+  window.history.replaceState(null, "", "/");
+  fetchMock.mockClear();
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("DirtDiaryView", () => {
+  it("opens on Cricket and Pueblo, and switching leagues changes the counts", async () => {
+    render(<DirtDiaryView />);
+    const summary = await screen.findByTestId("league-summary");
+    expect(summary.textContent).toContain("19 of 23 active parks customized");
+    expect(screen.getByRole("heading", { level: 2, name: "State Fairgrounds" })).toBeTruthy();
+    expect(screen.getByText("Data as of Dec 8, 06:26 UTC")).toBeTruthy();
+    await waitFor(() => expect(window.location.search).toBe(`?league=${CRICKET}&team=${PUEBLO}`));
+
+    fireEvent.change(screen.getByLabelText("Select league"), { target: { value: CLOVER } });
+    await waitFor(() => expect(screen.getByTestId("league-summary").textContent).toContain("8 of 8 active parks customized"));
+    const teamSelect = screen.getByLabelText("Select team ballpark") as HTMLSelectElement;
+    expect(clover.map((t) => t.id)).toContain(teamSelect.value);
+    await waitFor(() => expect(window.location.search).toBe(`?league=${CLOVER}&team=${teamSelect.value}`));
+    expect(screen.getByText(/more surfaces tied at 1: Tall Grass, Turf/)).toBeTruthy();
+  });
+
+  it("shows a Greater relic's name and effect on hover and tap", async () => {
+    render(<DirtDiaryView />);
+    await waitFor(() => expect(screen.getAllByTestId("relic-icon")).toHaveLength(4));
+
+    const icons = screen.getAllByTestId("relic-icon");
+    expect(icons.map((i) => i.getAttribute("data-tier"))).toEqual(["Lesser", "Lesser", "Greater", "Greater"]);
+    expect(icons[0].getAttribute("aria-label")).toBe("Lesser Joyful Relic ×2");
+    expect(within(icons[0]).getByText("×2", { selector: "[aria-hidden='true']:not([data-relic-tip])" })).toBeTruthy();
+
+    const shining = icons[2];
+    fireEvent.mouseEnter(shining);
+    const tip = shining.querySelector("[data-relic-tip]")!;
+    expect(tip.textContent).toBe("Greater Shining RelicSunny Weather has 200% increased effect.");
+    expect(shining.getAttribute("aria-label")).toBe("Greater Shining Relic: Sunny Weather has 200% increased effect.");
+
+    fireEvent.click(shining);
+    expect(shining.getAttribute("data-open")).toBe("true");
+    fireEvent.click(shining);
+    expect(shining.getAttribute("data-open")).toBe("false");
+  });
+
+  it("says when a park has no relics and reads the team from the URL", async () => {
+    const other = cricket.find((t) => t.id !== PUEBLO && t.config)!;
+    search.value = `league=${CRICKET}&team=${other.id}`;
+    render(<DirtDiaryView />);
+    expect(await screen.findByText("No weather relics equipped.")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 2, name: other.ballparkName! })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith(`/pop/api/teams/${other.id}/ballpark`, expect.anything());
+  });
+
+  it("draws an uncustomized park as the probable default", async () => {
+    const plain = cricket.find((t) => !t.config)!;
+    search.value = `league=${CRICKET}&team=${plain.id}`;
+    render(<DirtDiaryView />);
+    expect(await screen.findByText("Probable default park")).toBeTruthy();
+    expect(screen.getByTestId("park-stage").getAttribute("data-default")).toBe("true");
+  });
+
+  it("shows an error when the league data fails to load", async () => {
+    fetchMock.mockImplementationOnce(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+    render(<DirtDiaryView />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Ballpark data failed to load (500)");
+  });
+});
+
+describe("formatAsOf", () => {
+  it("formats MMOLDB's UTC stamp", () => {
+    expect(formatAsOf("2026-12-08T06:26:42Z")).toBe("Data as of Dec 8, 06:26 UTC");
+    expect(formatAsOf(null)).toBe("");
+  });
+});

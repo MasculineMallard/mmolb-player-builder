@@ -13,6 +13,7 @@ const NAV_ITEMS = [
   { href: "/batter", label: "Better Batter Builder" },
   { href: "/shop", label: "Super Slugger Sartoria" },
   { href: "/pitcher-shop", label: "Heroic Hurler Haberdashery" },
+  { href: "/dirt", label: "Debonair DIRT Diary" },
 ];
 
 export function NavLinks() {
@@ -62,7 +63,7 @@ export function NavLinks() {
   return (
     <>
       {/* Desktop nav */}
-      <nav className="hidden min-w-0 flex-1 gap-1 xl:flex">
+      <nav className="hidden min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none] xl:flex [&::-webkit-scrollbar]:hidden">
         {NAV_ITEMS.map((item) => (
           <Link
             key={item.href}

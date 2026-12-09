@@ -1,0 +1,1015 @@
+/* Debonair DIRT Diary: port of the approved round-5 mockup stylesheet (plans/ballpark/options-r5/diary.css).
+ * POP's header, tokens and Geist fonts come from the app layout; this file covers the page body. */
+
+.root {
+  --gold: #ffdc69;
+  --pos-blue: #60a5fa;
+  --neg-amber: #f59e0b;
+  --border-soft: rgba(48, 54, 61, 0.7);
+  --dd-radius: 10px;
+  --card-radius: 14px;
+  --sans: var(--font-geist-sans), "Segoe UI", system-ui, sans-serif;
+  --mono: var(--font-geist-mono), "Cascadia Mono", "Consolas", ui-monospace, monospace;
+
+  width: 100%;
+  max-width: 1216px;
+  margin: 0 auto;
+  padding: 16px 0 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--foreground);
+}
+
+/* 1. Title row */
+.title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--foreground);
+}
+
+.page-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted-foreground);
+}
+
+.title-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.select-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.select-label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+}
+
+.root select {
+  appearance: none;
+  background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%238B949E' d='M2.5 4.2 6 7.8l3.5-3.6'/%3E%3C/svg%3E") no-repeat right 10px center;
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 32px 7px 12px;
+  font-family: var(--sans);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  cursor: pointer;
+  max-width: 100%;
+}
+
+.root select:hover {
+  border-color: #4b5563;
+}
+
+.root select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.root option,
+.root optgroup {
+  background: var(--card);
+  color: var(--foreground);
+}
+
+.as-of {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+/* 2. Summary line */
+.summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.summary-lead {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.summary-num {
+  font-family: var(--mono);
+  font-weight: 700;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-quiet {
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+.status-line {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.error-line {
+  border: 1px solid rgba(248, 81, 73, 0.4);
+  background: rgba(248, 81, 73, 0.1);
+  color: var(--destructive);
+  border-radius: var(--dd-radius);
+  padding: 12px 16px;
+  font-size: 13px;
+}
+
+/* POP cards */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--card-radius);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.card-heading {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--foreground);
+}
+
+.card-meta {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+/* 3. Top surfaces card */
+.surface-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.surface-grid[data-count="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.surface-grid[data-count="1"] { grid-template-columns: minmax(0, 380px); }
+
+.surface-card {
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--dd-radius);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.surface-swatch-wrap {
+  position: relative;
+  width: 100%;
+  height: 68px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  background: #143e59;
+  line-height: 0;
+}
+
+.surface-swatch-wrap svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.surface-rank {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  background: rgba(15, 20, 25, 0.92);
+  color: var(--gold);
+  border: 1px solid rgba(255, 220, 105, 0.45);
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.surface-rank.is-tied {
+  color: #93c5fd;
+  border-color: rgba(59, 130, 246, 0.55);
+}
+
+.surface-card-body {
+  padding: 10px 12px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.surface-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.surface-count {
+  font-size: 13px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.surface-count strong {
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--gold);
+  margin-right: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.surface-tie-note {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+/* 4. League ranges card */
+.dr-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.dr-leg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dr-leg-span {
+  display: inline-block;
+  width: 18px;
+  height: 7px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(59, 130, 246, 0.4), rgba(59, 130, 246, 0.92));
+}
+
+.dr-leg-lavg {
+  display: inline-block;
+  width: 2.5px;
+  height: 12px;
+  background: var(--foreground);
+}
+
+.dr-leg-gavg {
+  display: inline-block;
+  width: 2px;
+  height: 10px;
+  border-left: 1px dashed var(--muted-foreground);
+}
+
+.dr-leg-team {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--gold);
+  box-shadow: 0 0 6px rgba(255, 220, 105, 0.45);
+}
+
+.dr-leg-team.is-default {
+  background: transparent;
+  border: 2px solid var(--muted-foreground);
+  box-shadow: none;
+}
+
+.dr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dr-row {
+  display: grid;
+  grid-template-columns: 122px minmax(0, 1fr) 168px;
+  align-items: center;
+  gap: 12px;
+}
+
+.dr-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.dr-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.dr-unit {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+
+.dr-track-wrap {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 8px;
+}
+
+.dr-bound {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted-foreground);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dr-bound-max { text-align: left; }
+
+.dr-track {
+  position: relative;
+  height: 18px;
+  display: flex;
+  align-items: center;
+}
+
+.dr-track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--background);
+  border: 1px solid var(--border);
+}
+
+.dr-span {
+  position: absolute;
+  height: 8px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, rgba(59, 130, 246, 0.38), rgba(59, 130, 246, 0.88));
+  border: 1px solid rgba(96, 165, 250, 0.65);
+}
+
+.dr-span.is-point {
+  width: 6px !important;
+  margin-left: -3px;
+}
+
+.dr-gavg {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 0;
+  border-left: 1px dashed rgba(139, 148, 158, 0.6);
+  pointer-events: none;
+}
+
+.dr-lavg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2.5px;
+  margin-left: -1.25px;
+  background: var(--foreground);
+}
+
+.dr-marker {
+  position: absolute;
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  margin: -5.5px 0 0 -5.5px;
+  border-radius: 2px;
+  background: var(--gold);
+  border: 1.5px solid var(--background);
+  box-shadow: 0 0 6px rgba(255, 220, 105, 0.55);
+  z-index: 2;
+}
+
+.dr-marker.is-default {
+  background: var(--card);
+  border: 2px solid var(--muted-foreground);
+  box-shadow: none;
+}
+
+.dr-nums {
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.dr-num-avg {
+  font-size: 13.5px;
+  color: var(--foreground);
+  font-weight: 700;
+}
+
+.dr-sep {
+  margin: 0 3px;
+  color: #484f58;
+}
+
+/* 5. Ballpark card */
+.ballpark-card {
+  padding: 20px;
+  gap: 14px;
+}
+
+.ballpark-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.ballpark-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--foreground);
+  overflow-wrap: break-word;
+}
+
+.team-select-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 420px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.root select.team-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  background-color: var(--secondary);
+}
+
+/* Weather report */
+.weather-report {
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--dd-radius);
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.weather-report.is-empty {
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 8px 12px;
+}
+
+.weather-label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted-foreground);
+}
+
+.relic-icons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.relic-icon {
+  position: relative;
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  border: 1.5px solid #4297e5;
+  background: #0c2232;
+  cursor: help;
+  outline: none;
+}
+
+.relic-icon.is-greater {
+  border-color: var(--gold);
+}
+
+.relic-icon img {
+  width: 100%;
+  height: 100%;
+  border-radius: 8px;
+  display: block;
+}
+
+.relic-icon:hover,
+.relic-icon:focus-visible {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.18);
+}
+
+.relic-count {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  min-width: 20px;
+  padding: 1px 4px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid #4297e5;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--foreground);
+}
+
+.relic-divider {
+  width: 1px;
+  height: 28px;
+  background: var(--border);
+  margin: 0 2px;
+}
+
+.relic-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 10px);
+  transform: translateX(-50%);
+  z-index: 20;
+  display: none;
+  width: max-content;
+  max-width: 260px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--foreground);
+  text-align: left;
+  pointer-events: none;
+}
+
+.relic-tip strong {
+  display: block;
+  font-weight: 700;
+}
+
+.relic-tip-effect {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted-foreground);
+}
+
+.relic-icon:hover .relic-tip,
+.relic-icon:focus .relic-tip,
+.relic-icon.is-open .relic-tip {
+  display: block;
+}
+
+.weather-empty-line {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+/* Team line below the weather report */
+.team-sub-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+
+.team-color-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.team-emoji {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.team-sub-name {
+  font-weight: 600;
+  color: var(--foreground);
+  overflow-wrap: break-word;
+}
+
+/* Field stage (up to 1120 px, centred) with HTML chips */
+.park-stage-shell {
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.park-stage {
+  position: relative;
+  width: 100%;
+  border-radius: var(--dd-radius);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: #09131c;
+  line-height: 0;
+}
+
+.park-canvas {
+  position: relative;
+}
+
+.park-stage svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.park-chip {
+  position: absolute;
+  z-index: 3;
+  border-radius: 5px;
+  background: rgba(22, 27, 34, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  pointer-events: none;
+  line-height: 1.2;
+}
+
+.park-chip-dist {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+
+.park-chip-dist.is-center-above { transform: translate(-50%, -100%); }
+.park-chip-dist.is-right-middle { transform: translate(-100%, -50%); }
+.park-chip-dist.is-left-middle { transform: translate(0, -50%); }
+.park-chip-dist.is-left-above { transform: translate(0, -100%); }
+.park-chip-dist.is-right-above { transform: translate(-100%, -100%); }
+
+.park-chip-label {
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.park-chip-val {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.park-chip-surface {
+  left: 10px;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 10px;
+}
+
+.park-surface-kicker {
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.park-surface-name {
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.park-chip-surface.is-default .park-surface-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+/* Settings table (transposed at >= 900 px of card content, vertical below) */
+.settings-region {
+  container-type: inline-size;
+  container-name: settings-box;
+  width: 100%;
+}
+
+.table-wrap {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--dd-radius);
+  background: var(--background);
+  overflow: hidden;
+}
+
+.table-wrap-wide { display: none; }
+.table-wrap-narrow { display: block; }
+
+@container settings-box (min-width: 900px) {
+  .table-wrap-wide { display: block; }
+  .table-wrap-narrow { display: none; }
+}
+
+.settings-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.settings-table th,
+.settings-table td {
+  border-bottom: 1px solid var(--border-soft);
+  vertical-align: middle;
+}
+
+.settings-table tbody tr:last-child th,
+.settings-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.settings-table-wide thead th {
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 9px 6px;
+  text-align: center;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-table-wide .col-label,
+.settings-table-wide tbody th.row-label {
+  width: 16%;
+  text-align: left;
+  padding: 10px 8px 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+
+.settings-table-wide tbody tr.row-park th.row-label {
+  color: var(--foreground);
+}
+
+.settings-table-wide tbody tr.row-park.is-default th.row-label {
+  color: var(--muted-foreground);
+}
+
+.settings-table-wide tbody td {
+  padding: 10px 6px;
+  text-align: center;
+}
+
+.settings-table-narrow thead th {
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 8px 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-table-narrow thead th:first-child {
+  text-align: left;
+  padding-left: 12px;
+  width: 28%;
+}
+
+.settings-table-narrow thead th:nth-child(2) { width: 25%; }
+.settings-table-narrow thead th:nth-child(3) { width: 23%; }
+.settings-table-narrow thead th:nth-child(4) { width: 24%; padding-right: 12px; }
+
+.settings-table-narrow tbody td {
+  padding: 8px 8px;
+  text-align: right;
+}
+
+.settings-table-narrow tbody td:first-child {
+  text-align: left;
+  padding-left: 12px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.settings-table-narrow tbody td:last-child {
+  padding-right: 12px;
+}
+
+.settings-table-narrow tbody tr.is-default td:first-child {
+  color: var(--muted-foreground);
+}
+
+.val-cell {
+  font-family: var(--mono);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--gold);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.is-default .val-cell {
+  color: var(--muted-foreground);
+}
+
+.avg-cell,
+.delta-cell {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.avg-cell { color: var(--muted-foreground); }
+.delta-cell.is-pos { color: var(--pos-blue); font-weight: 600; }
+.delta-cell.is-neg { color: var(--neg-amber); font-weight: 600; }
+.delta-cell.is-zero { color: var(--muted-foreground); }
+
+@media (max-width: 680px) {
+  .dr-row {
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "meta nums"
+      "track track";
+    gap: 4px 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .dr-row:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+  .dr-meta { grid-area: meta; }
+  .dr-nums { grid-area: nums; font-size: 11.5px; }
+  .dr-num-avg { font-size: 13px; }
+  .dr-track-wrap {
+    grid-area: track;
+    grid-template-columns: 44px minmax(0, 1fr) 44px;
+    gap: 6px;
+  }
+  .dr-bound { font-size: 10px; }
+}
+
+@media (max-width: 640px) {
+  .root {
+    padding: 12px 0 24px;
+    gap: 14px;
+  }
+  .card,
+  .ballpark-card {
+    padding: 16px;
+  }
+  .ballpark-title {
+    font-size: 21px;
+  }
+  .team-select-group {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-width: 560px) {
+  .surface-grid,
+  .surface-grid[data-count="2"],
+  .surface-grid[data-count="1"] {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .surface-swatch-wrap { height: 58px; }
+
+  /* Phones: the field bleeds to the card edges; the surface chip becomes a caption strip. */
+  .park-stage-shell {
+    width: calc(100% + 32px);
+    max-width: none;
+    margin: 0 -16px;
+  }
+  .park-stage {
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+  }
+  .park-chip-dist { padding: 2px 6px; gap: 4px; }
+  .park-chip-label { font-size: 10px; }
+  .park-chip-val { font-size: 13px; }
+  .park-chip-surface {
+    position: static;
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    background: var(--card);
+  }
+
+  .settings-table-narrow thead th {
+    padding: 7px 4px;
+    font-size: 11px;
+    line-height: 1.15;
+    white-space: normal;
+  }
+  .settings-table-narrow thead th:first-child,
+  .settings-table-narrow tbody td:first-child {
+    padding-left: 8px;
+    white-space: normal;
+    line-height: 1.2;
+  }
+  .settings-table-narrow thead th:last-child,
+  .settings-table-narrow tbody td:last-child {
+    padding-right: 8px;
+  }
+  .settings-table-narrow tbody td {
+    padding: 7px 4px;
+  }
+  .settings-table-narrow tbody td:first-child {
+    font-size: 12px;
+  }
+  .settings-table-narrow .val-cell {
+    font-size: 13.5px;
+  }
+  .settings-table-narrow .avg-cell,
+  .settings-table-narrow .delta-cell {
+    font-size: 11.5px;
+  }
+}
