@@ -35,6 +35,17 @@ describe("ParkDiagram", () => {
     expect(container.querySelector("[data-testid='fence-line']")?.getAttribute("d")?.match(/M/g)?.length).toBeGreaterThan(10);
   });
 
+  it("draws a curved wall by default and a straight one when asked", () => {
+    const { container, rerender } = render(<ParkDiagram config={PUEBLO} isDefault={false} />);
+    expect(screen.getByTestId("park-stage").getAttribute("data-fence")).toBe("curved");
+    const curved = container.querySelector("[data-testid='fence-line']")!.getAttribute("d");
+    rerender(<ParkDiagram config={PUEBLO} isDefault={false} fenceStyle="straight" />);
+    expect(screen.getByTestId("park-stage").getAttribute("data-fence")).toBe("straight");
+    const straight = container.querySelector("[data-testid='fence-line']")!.getAttribute("d");
+    expect(straight).not.toBe(curved);
+    expect(straight).toContain("L0 -400");
+  });
+
   it("gives each drawing its own pattern and clip ids", () => {
     const { container } = render(
       <>

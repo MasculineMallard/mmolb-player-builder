@@ -10,6 +10,7 @@ import {
   formatLux,
   layoutForStageWidth,
   type DistanceChip,
+  type FenceStyle,
 } from "@/lib/park-geometry";
 import { HatchPattern, useSvgId } from "./SurfaceHatch";
 import s from "./dirt-diary.module.css";
@@ -21,6 +22,8 @@ export interface ParkDiagramProps {
   config: ParkConfig;
   /** True when the team never customized its park. */
   isDefault: boolean;
+  /** Curved (default) or straight outfield wall. */
+  fenceStyle?: FenceStyle;
 }
 
 function Chip({ chip }: { chip: DistanceChip }) {
@@ -38,7 +41,7 @@ function Chip({ chip }: { chip: DistanceChip }) {
 }
 
 /** The ballpark at one fixed game-wide scale, in POP's Plotter field style. */
-export function ParkDiagram({ config, isDefault }: ParkDiagramProps) {
+export function ParkDiagram({ config, isDefault, fenceStyle = "curved" }: ParkDiagramProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const [stageWidth, setStageWidth] = useState(0);
   const prefix = useSvgId("dirt-park");
@@ -55,7 +58,7 @@ export function ParkDiagram({ config, isDefault }: ParkDiagramProps) {
   }, []);
 
   const { halfWidth, pxPerFt } = layoutForStageWidth(stageWidth > 0 ? stageWidth : STAGE_MAX_WIDTH);
-  const d = buildParkDrawing(config, { isDefault, halfWidth, pxPerFt });
+  const d = buildParkDrawing(config, { isDefault, halfWidth, pxPerFt, fenceStyle });
   const g = d.geometry;
   const c = d.colors;
   const { viewBox: vb } = g;
@@ -73,7 +76,13 @@ export function ParkDiagram({ config, isDefault }: ParkDiagramProps) {
 
   return (
     <div className={s["park-stage-shell"]}>
-      <div ref={stageRef} className={s["park-stage"]} data-testid="park-stage" data-default={isDefault ? "true" : "false"}>
+      <div
+        ref={stageRef}
+        className={s["park-stage"]}
+        data-testid="park-stage"
+        data-default={isDefault ? "true" : "false"}
+        data-fence={g.fenceStyle}
+      >
         <div className={s["park-canvas"]}>
           <svg
             xmlns="http://www.w3.org/2000/svg"

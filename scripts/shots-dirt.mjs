@@ -160,6 +160,24 @@ try {
     await page.close();
   }
 
+  // Wall toggle: Straight redraws the fence and shows as the pressed button (Pueblo: RF 200, the most lopsided wall).
+  for (const width of [1280, 390]) {
+    const label = `straight-wall@${width}`;
+    const page = await openPage(browser, width, `${BASE}?league=${CRICKET}&team=${PUEBLO}`, label);
+    await settle(page);
+    await page.getByRole("button", { name: "Straight" }).click();
+    await page.waitForTimeout(300);
+    const state = await page.evaluate(() => ({
+      fence: document.querySelector("[data-testid='park-stage']")?.getAttribute("data-fence"),
+      pressed: document.querySelector("[data-testid='wall-toggle'] [aria-pressed='true']")?.textContent,
+    }));
+    console.log(`${label}: ${JSON.stringify(state)}`);
+    if (state.fence !== "straight" || state.pressed !== "Straight") problems.push(`${label}: the toggle did not switch to Straight`);
+    await checkOverflow(page, label);
+    await card(page).screenshot({ path: path.join(OUT, `dirt-${width}-straight-card.png`) });
+    await page.close();
+  }
+
   if (MOCKUP) {
     for (const width of [1280, 390]) {
       const page = await openPage(browser, width, pathToFileURL(path.resolve(MOCKUP)).href, `mockup@${width}`);

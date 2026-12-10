@@ -8,11 +8,15 @@ import {
   dashPolyline,
   distToPolyline,
   fenceRadiusAt,
+  fenceReachAt,
   formatLux,
   layoutForStageWidth,
   reachToCircle,
   sampleFence,
+  type FenceStyle,
 } from "../park-geometry";
+
+const STYLES: FenceStyle[] = ["curved", "straight"];
 
 const PUEBLO: ParkConfig = {
   surface: "Tall Grass",
@@ -53,6 +57,53 @@ describe("fence geometry", () => {
     expect(low.wallBandFt).toBeCloseTo(2.24, 6);
     expect(high.wallBandFt).toBeCloseTo(14, 6);
     expect(dist(high.wallOuterPts[72]) - dist(high.fencePts[72])).toBeCloseTo(14, 6);
+    const straight = computeParkGeometry({ ...PUEBLO, wallHeight: 50 }, { fenceStyle: "straight" });
+    expect(dist(straight.wallOuterPts[72]) - dist(straight.fencePts[72])).toBeCloseTo(14, 6);
+  });
+});
+
+describe("straight wall", () => {
+  it("runs four straight sections through the curve's pole, left-center, CF and right-center points", () => {
+    const curved = sampleFence(340, 400, 200, 0, 144);
+    const straight = sampleFence(340, 400, 200, 0, 144, "straight");
+    expect(straight).toHaveLength(145);
+    for (const i of [0, 36, 72, 108, 144]) {
+      expect(straight[i].x).toBeCloseTo(curved[i].x, 6);
+      expect(straight[i].y).toBeCloseTo(curved[i].y, 6);
+    }
+    for (let k = 0; k < 4; k++) {
+      const a = straight[k * 36];
+      const b = straight[(k + 1) * 36];
+      for (let i = k * 36 + 1; i < (k + 1) * 36; i++) {
+        const p = straight[i];
+        const offLine = Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / Math.hypot(b.x - a.x, b.y - a.y);
+        expect(offLine).toBeLessThan(1e-6);
+      }
+    }
+    // Between the corners a straight wall cuts inside the curve.
+    expect(dist(straight[18])).toBeLessThan(dist(curved[18]) - 1);
+    expect(dist(straight[90])).toBeLessThan(dist(curved[90]) - 1);
+  });
+
+  it("measures the reach along any angle to the wall that is drawn", () => {
+    for (const [lf, cf, rf] of [[340, 400, 200], [270, 523, 400], [300, 250, 300]]) {
+      expect(fenceReachAt(0, lf, cf, rf, "straight")).toBeCloseTo(cf, 6);
+      expect(fenceReachAt(-Math.PI / 4, lf, cf, rf, "straight")).toBeCloseTo(lf, 6);
+      expect(fenceReachAt(Math.PI / 4, lf, cf, rf, "straight")).toBeCloseTo(rf, 6);
+      const wall = sampleFence(lf, cf, rf, 0, 144, "straight");
+      for (const deg of [-44, -33, -22.5, -11, 0.5, 7, 19, 33, 44]) {
+        const ang = (deg * Math.PI) / 180;
+        const r = fenceReachAt(ang, lf, cf, rf, "straight");
+        expect(distToPolyline({ x: r * Math.sin(ang), y: -r * Math.cos(ang) }, wall)).toBeLessThan(1e-6);
+      }
+      expect(fenceReachAt(0.3, lf, cf, rf)).toBe(fenceRadiusAt(0.3 / (Math.PI / 4), lf, cf, rf));
+    }
+  });
+
+  it("keeps the curved wall as the default", () => {
+    expect(computeParkGeometry(PUEBLO).fenceStyle).toBe("curved");
+    expect(buildParkDrawing(PUEBLO).fenceLinePath).toBe(buildParkDrawing(PUEBLO, { fenceStyle: "curved" }).fenceLinePath);
+    expect(buildParkDrawing(PUEBLO, { fenceStyle: "straight" }).fenceLinePath).not.toBe(buildParkDrawing(PUEBLO).fenceLinePath);
   });
 });
 
@@ -65,8 +116,8 @@ describe("framing: fixed scale, per-park crop, nothing clipped", () => {
 
   for (const width of [1120, 358]) {
     for (const [name, cfg] of cases) {
-      it(`${name} at a ${width}px stage`, () => {
-        const g = computeParkGeometry(cfg, layoutForStageWidth(width));
+      for (const fenceStyle of STYLES) it(`${name}, ${fenceStyle} wall, at a ${width}px stage`, () => {
+        const g = computeParkGeometry(cfg, { ...layoutForStageWidth(width), fenceStyle });
         expect(g.viewBox.x).toBe(width < 640 ? -300 : -382);
         expect(g.viewBox.width).toBe(width < 640 ? 600 : 764);
         const top = g.viewBox.y;
@@ -179,8 +230,8 @@ describe("dashPolyline", () => {
 describe("every line ends on something (full settings matrix, desktop and phone, customized and default)", () => {
   for (const width of [1120, 358]) {
     for (const [name, cfg] of MATRIX) {
-      for (const isDefault of [false, true]) it(`${name}${isDefault ? " (default)" : ""} at a ${width}px stage`, () => {
-        const opts = { ...layoutForStageWidth(width), isDefault };
+      for (const isDefault of [false, true]) for (const fenceStyle of STYLES) it(`${name}${isDefault ? " (default)" : ""}, ${fenceStyle} wall, at a ${width}px stage`, () => {
+        const opts = { ...layoutForStageWidth(width), isDefault, fenceStyle };
         const d = buildParkDrawing(cfg, opts);
         const g = d.geometry;
         const onLf = (p: { x: number; y: number }) => expect(Math.abs(p.x - p.y)).toBeLessThan(0.3);
@@ -193,6 +244,11 @@ describe("every line ends on something (full settings matrix, desktop and phone,
         const infield = subpaths(d.infieldArcPath);
         onLf(infield[0][0]);
         onRf(infield[infield.length - 1].at(-1)!);
+
+        // The outfield arc stays inside the wall that is drawn.
+        for (const p of arc.flat()) {
+          expect(Math.hypot(p.x, p.y)).toBeLessThan(fenceReachAt(Math.atan2(p.x, -p.y), g.lf, g.cf, g.rf, fenceStyle) - 1);
+        }
 
         // Centre line starts at the home circle and finishes on the fence.
         const centre = subpaths(d.centreLinePath);
