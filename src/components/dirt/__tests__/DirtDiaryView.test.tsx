@@ -128,15 +128,40 @@ describe("DirtDiaryView", () => {
     await waitFor(() => expect(window.location.search).toBe(`?league=${CRICKET}&team=${BADGERS}`));
   });
 
-  it("preselects Pueblo when switching to Cricket", async () => {
+  it("opens any other league on the top team in its list (Cricket no longer prefers Pueblo)", async () => {
     render(<DirtDiaryView />);
     await screen.findByRole("heading", { level: 2, name: "Sett Expanse" });
     fireEvent.change(screen.getByLabelText("Select league"), { target: { value: CRICKET } });
-    expect(await screen.findByRole("heading", { level: 2, name: "State Fairgrounds" })).toBeTruthy();
     const teamSelect = screen.getByLabelText("Select team ballpark") as HTMLSelectElement;
-    expect(teamSelect.options[0].value).not.toBe(PUEBLO); // Pueblo is the rule, not the alphabetical fallback
-    expect(teamSelect.value).toBe(PUEBLO);
-    await waitFor(() => expect(window.location.search).toBe(`?league=${CRICKET}&team=${PUEBLO}`));
+    await waitFor(() => expect(cricket.map((t) => t.id)).toContain(teamSelect.value));
+    const top = teamSelect.options[0].value;
+    expect(top).not.toBe(PUEBLO);
+    expect(teamSelect.value).toBe(top);
+    const topPark = cricket.find((t) => t.id === top)!.ballparkName!;
+    expect(await screen.findByRole("heading", { level: 2, name: topPark })).toBeTruthy();
+    await waitFor(() => expect(window.location.search).toBe(`?league=${CRICKET}&team=${top}`));
+  });
+
+  it("switches the wall between curved and straight, and keeps the choice across teams", async () => {
+    render(<DirtDiaryView />);
+    await screen.findByRole("heading", { level: 2, name: "Sett Expanse" });
+    const curved = screen.getByRole("button", { name: "Curved" });
+    const straight = screen.getByRole("button", { name: "Straight" });
+    expect(curved.getAttribute("aria-pressed")).toBe("true");
+    expect(straight.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByTestId("park-stage").getAttribute("data-fence")).toBe("curved");
+
+    fireEvent.click(straight);
+    expect(straight.getAttribute("aria-pressed")).toBe("true");
+    expect(curved.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByTestId("park-stage").getAttribute("data-fence")).toBe("straight");
+
+    fireEvent.change(screen.getByLabelText("Select team ballpark"), { target: { value: pineapple[0].id } });
+    expect(await screen.findByRole("heading", { level: 2, name: "The Brume" })).toBeTruthy();
+    expect(screen.getByTestId("park-stage").getAttribute("data-fence")).toBe("straight");
+
+    fireEvent.click(curved);
+    expect(screen.getByTestId("park-stage").getAttribute("data-fence")).toBe("curved");
   });
 
   it("opens the Badgers drawn as the probable default if their park isn't customized", async () => {

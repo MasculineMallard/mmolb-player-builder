@@ -1,6 +1,6 @@
 // Park diagram gallery: builds scripts/park-gallery/ with Vite, serves it with `vite preview`,
 // and screenshots ParkDiagram for every case in main.tsx at 1280 and 390 wide.
-// Usage: node scripts/park-gallery.mjs <outDir> [--scale 2] [--case <id>] [--width 1280]
+// Usage: node scripts/park-gallery.mjs <outDir> [--scale 2] [--case <id>] [--width 1280] [--wall straight]
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,15 +14,16 @@ const opt = (name, def) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 ? args[i + 1] : def;
 };
-const flagValues = new Set(["--scale", "--case", "--width"].flatMap((f) => (args.indexOf(f) >= 0 ? [args.indexOf(f) + 1] : [])));
+const flagValues = new Set(["--scale", "--case", "--width", "--wall"].flatMap((f) => (args.indexOf(f) >= 0 ? [args.indexOf(f) + 1] : [])));
 const outArg = args.find((a, i) => !a.startsWith("--") && !flagValues.has(i));
 if (!outArg) {
-  console.error("Usage: node scripts/park-gallery.mjs <outDir> [--scale 2] [--case <id>] [--width 1280]");
+  console.error("Usage: node scripts/park-gallery.mjs <outDir> [--scale 2] [--case <id>] [--width 1280] [--wall straight]");
   process.exit(2);
 }
 const OUT = path.resolve(outArg);
 const SCALE = Number(opt("scale", "2"));
 const ONLY = opt("case", null);
+const STRAIGHT = opt("wall", "curved") === "straight";
 const WIDTHS = opt("width", null) ? [Number(opt("width"))] : [1280, 390];
 const DIST = path.join(OUT, "_dist");
 
@@ -53,13 +54,16 @@ try {
       if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) problems.push(`${width}: console error: ${m.text()}`);
     });
     page.on("pageerror", (e) => problems.push(`${width}: page error: ${e.message}`));
-    await page.goto(ONLY ? `${base}?case=${ONLY}` : base, { waitUntil: "load" });
+    const query = new URLSearchParams();
+    if (ONLY) query.set("case", ONLY);
+    if (STRAIGHT) query.set("wall", "straight");
+    await page.goto(query.size ? `${base}?${query}` : base, { waitUntil: "load" });
     await page.waitForSelector("[data-case] svg");
     await page.waitForTimeout(500);
     const ids = await page.$$eval("[data-case]", (els) => els.map((e) => e.getAttribute("data-case")));
     for (const id of ids) {
       const stage = page.locator(`[data-case='${id}'] [data-testid='park-stage']`);
-      await stage.screenshot({ path: path.join(OUT, `${id}-${width}.png`) });
+      await stage.screenshot({ path: path.join(OUT, `${id}${STRAIGHT ? "-straight" : ""}-${width}.png`) });
     }
     console.log(`${width}: ${ids.length} cases`);
     await page.close();

@@ -104,14 +104,45 @@ export function fenceRadiusAt(u: number, lf: number, cf: number, rf: number): nu
   return cf + (target - cf) * blend;
 }
 
-export function sampleFence(lf: number, cf: number, rf: number, extraFt: number, steps = 72): Point[] {
+/** Curved: one smooth wall. Straight: four straight sections (LF pole, left-center, CF, right-center, RF pole). */
+export type FenceStyle = "curved" | "straight";
+
+/** The five points both wall styles pass through: the poles, left-center, CF and right-center. */
+export function fenceCorners(lf: number, cf: number, rf: number, extraFt: number): Point[] {
+  return [-1, -0.5, 0, 0.5, 1].map((u) => polarPoint(Math.max(40, fenceRadiusAt(u, lf, cf, rf) + extraFt), u * (Math.PI / 4)));
+}
+
+export function sampleFence(lf: number, cf: number, rf: number, extraFt: number, steps = 72, style: FenceStyle = "curved"): Point[] {
   const pts: Point[] = [];
+  if (style === "straight") {
+    // Densely sampled so every consumer (fill, wall band, clearance checks) treats it like the curve.
+    const corners = fenceCorners(lf, cf, rf, extraFt);
+    const per = Math.max(1, Math.round(steps / 4));
+    pts.push(corners[0]);
+    for (let k = 0; k < 4; k++) for (let j = 1; j <= per; j++) pts.push(lerpPoint(corners[k], corners[k + 1], j / per));
+    return pts;
+  }
   for (let i = 0; i <= steps; i++) {
     const u = -1 + (2 * i) / steps;
     const r = Math.max(40, fenceRadiusAt(u, lf, cf, rf) + extraFt);
     pts.push(polarPoint(r, u * (Math.PI / 4)));
   }
   return pts;
+}
+
+/** Distance from home along angle `ang` (0 = straight-away CF) to the fence in the given style. */
+export function fenceReachAt(ang: number, lf: number, cf: number, rf: number, style: FenceStyle = "curved"): number {
+  const u = ang / (Math.PI / 4);
+  if (style !== "straight") return fenceRadiusAt(u, lf, cf, rf);
+  const c = fenceCorners(lf, cf, rf, 0);
+  const k = clamp(Math.floor((u + 1) * 2), 0, 3);
+  const a = c[k];
+  const ex = c[k + 1].x - a.x;
+  const ey = c[k + 1].y - a.y;
+  const dx = Math.sin(ang);
+  const dy = -Math.cos(ang);
+  // Ray t * (dx, dy) meets the section a + s * (ex, ey): t = (a x e) / (d x e).
+  return (a.x * ey - a.y * ex) / (dx * ey - dy * ex);
 }
 
 function ptsToLinePath(pts: Point[]): string {
@@ -175,6 +206,8 @@ export interface ParkLayoutOptions {
   halfWidth?: number;
   /** CSS px per foot at the current stage width. */
   pxPerFt?: number;
+  /** Curved (default) or straight outfield wall. */
+  fenceStyle?: FenceStyle;
 }
 
 /** Stage width -> the framing for it. */
@@ -194,6 +227,7 @@ export function computeParkGeometry(config: Partial<ParkConfig> | null | undefin
   const foulFt = clamp(Math.round(Number(cfg.foulTerritoryLine) || 60), 20, 120);
   const lighting = clamp(Math.round(Number(cfg.lighting) || 50000), 500, 100000);
   const isDefault = Boolean(opts.isDefault);
+  const fenceStyle: FenceStyle = opts.fenceStyle === "straight" ? "straight" : "curved";
 
   const halfWidth = opts.halfWidth === 300 ? 300 : 382;
   const viewW = halfWidth * 2;
@@ -201,8 +235,8 @@ export function computeParkGeometry(config: Partial<ParkConfig> | null | undefin
     typeof opts.pxPerFt === "number" && opts.pxPerFt > 0.1 ? opts.pxPerFt : halfWidth <= 300 ? 340 / 600 : 1120 / 764;
 
   const wallBandFt = 2 + 0.24 * wallHeight;
-  const fencePts = sampleFence(lf, cf, rf, 0, 144);
-  const wallOuterPts = sampleFence(lf, cf, rf, wallBandFt, 144);
+  const fencePts = sampleFence(lf, cf, rf, 0, 144, fenceStyle);
+  const wallOuterPts = sampleFence(lf, cf, rf, wallBandFt, 144, fenceStyle);
   const lastIdx = fencePts.length - 1;
   const lfPole = fencePts[0];
   const rfPole = fencePts[lastIdx];
@@ -287,6 +321,7 @@ export function computeParkGeometry(config: Partial<ParkConfig> | null | undefin
     foulFt,
     lighting,
     isDefault,
+    fenceStyle,
     halfWidth,
     viewW,
     pxPerFt,
@@ -492,8 +527,8 @@ export function buildParkDrawing(config: Partial<ParkConfig> | null | undefined,
     line([polarPoint(plateExit, -Math.PI / 4), lfPole], DASH.gold) + line([polarPoint(plateExit, Math.PI / 4), rfPole], DASH.gold);
 
   // Outfield: a dashed arc from foul line to foul line, 68% of the way from the infield grass line
-  // to the fence, and the three outfielder circles between the grass line and that arc.
-  const fenceAt = (ang: number) => fenceRadiusAt(ang / (Math.PI / 4), lf, cf, rf);
+  // to the fence (whichever wall style is drawn), and the three outfielder circles between the grass line and that arc.
+  const fenceAt = (ang: number) => fenceReachAt(ang, lf, cf, rf, g.fenceStyle);
   const arcRadiusAt = (ang: number) => {
     const inner = infieldReach(ang);
     return inner + 0.68 * (fenceAt(ang) - inner);

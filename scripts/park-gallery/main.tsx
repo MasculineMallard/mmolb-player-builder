@@ -51,13 +51,15 @@ export const CASES: Array<{ id: string; label: string; config: ParkConfig; isDef
 ];
 
 function Gallery() {
-  const only = new URLSearchParams(window.location.search).get("case");
+  const params = new URLSearchParams(window.location.search);
+  const only = params.get("case");
+  const fenceStyle = params.get("wall") === "straight" ? "straight" : "curved";
   return (
     <main style={{ display: "flex", flexDirection: "column", gap: 24, padding: 16 }}>
       {CASES.filter((c) => !only || c.id === only).map((c) => (
         <section key={c.id} data-case={c.id} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <h2 style={{ margin: 0, font: "600 14px system-ui", color: "#e6edf3" }}>{c.label}</h2>
-          <ParkDiagram config={c.config} isDefault={Boolean(c.isDefault)} />
+          <ParkDiagram config={c.config} isDefault={Boolean(c.isDefault)} fenceStyle={fenceStyle} />
         </section>
       ))}
     </main>

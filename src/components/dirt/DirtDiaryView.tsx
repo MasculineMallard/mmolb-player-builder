@@ -5,17 +5,23 @@ import { useSearchParams } from "next/navigation";
 import type { BallparkTeam, LiveBallpark } from "@/lib/ballpark";
 import type { BallparkLeague, BallparksPayload } from "@/lib/ballpark-data";
 import { BASE_PATH } from "@/lib/constants";
+import type { FenceStyle } from "@/lib/park-geometry";
 import { LeagueRanges } from "./LeagueRanges";
 import { ParkDiagram } from "./ParkDiagram";
 import { SurfaceBricks } from "./SurfaceBricks";
 import { WeatherReport, type RelicState } from "./WeatherReport";
 import s from "./dirt-diary.module.css";
 
-/** First load opens on the Durhamshire Badgers' park (owner's pick); Pineapple if they're not listed. */
+/**
+ * First load opens on the Durhamshire Badgers' park (owner's pick); Pineapple if they're not listed.
+ * Every other league opens on the top team in its list.
+ */
 const DEFAULT_TEAM = "6805db0cac48194de3cd4056";
 const DEFAULT_LEAGUE_NAME = "Pineapple";
-/** Pueblo Spicy Green Chilies: preselected in whichever league they're in (Cricket), owner's pick. */
-const PUEBLO_TEAM = "6855b2eed613545fed9fce66";
+const WALL_STYLES: Array<{ value: FenceStyle; label: string }> = [
+  { value: "curved", label: "Curved" },
+  { value: "straight", label: "Straight" },
+];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 type LiveEntry = { status: "ready"; team: LiveBallpark } | { status: "error" };
@@ -40,8 +46,7 @@ function splitTeams(teams: BallparkTeam[]): { custom: BallparkTeam[]; def: Ballp
 }
 
 function defaultTeamId(league: BallparkLeague): string | null {
-  const preferred = [DEFAULT_TEAM, PUEBLO_TEAM].find((id) => league.teams.some((t) => t.id === id));
-  if (preferred) return preferred;
+  if (league.teams.some((t) => t.id === DEFAULT_TEAM)) return DEFAULT_TEAM;
   const { custom, def } = splitTeams(league.teams);
   return custom[0]?.id ?? def[0]?.id ?? null;
 }
@@ -53,6 +58,7 @@ export function DirtDiaryView() {
   const [leagueId, setLeagueId] = useState<string | null>(() => searchParams.get("league"));
   const [teamId, setTeamId] = useState<string | null>(() => searchParams.get("team"));
   const [live, setLive] = useState<Record<string, LiveEntry>>({});
+  const [fenceStyle, setFenceStyle] = useState<FenceStyle>("curved");
 
   useEffect(() => {
     let cancelled = false;
@@ -204,31 +210,49 @@ export function DirtDiaryView() {
           <h2 id="ballpark-title" className={s["ballpark-title"]}>
             {team ? team.ballparkName || "Unnamed Ballpark" : "No active teams"}
           </h2>
-          <div className={s["team-select-group"]}>
-            <label htmlFor="team-select" className={s["select-label"]}>Team</label>
-            <select
-              id="team-select"
-              className={s["team-select"]}
-              aria-label="Select team ballpark"
-              value={selectedTeamId ?? ""}
-              disabled={league.teams.length === 0}
-              onChange={(e) => setTeamId(e.target.value)}
-            >
-              {groups.custom.length > 0 && (
-                <optgroup label={`Customized parks (${groups.custom.length})`}>
-                  {groups.custom.map((t) => (
-                    <option key={t.id} value={t.id}>{`${t.emoji} ${fullTeamName(t)} (${t.ballparkName || "Unnamed Ballpark"})`}</option>
-                  ))}
-                </optgroup>
-              )}
-              {groups.def.length > 0 && (
-                <optgroup label={`Default park (${groups.def.length})`}>
-                  {groups.def.map((t) => (
-                    <option key={t.id} value={t.id}>{`${t.emoji} ${fullTeamName(t)} (Default park)`}</option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
+          <div className={s["ballpark-controls"]}>
+            <div className={s["team-select-group"]}>
+              <label htmlFor="team-select" className={s["select-label"]}>Team</label>
+              <select
+                id="team-select"
+                className={s["team-select"]}
+                aria-label="Select team ballpark"
+                value={selectedTeamId ?? ""}
+                disabled={league.teams.length === 0}
+                onChange={(e) => setTeamId(e.target.value)}
+              >
+                {groups.custom.length > 0 && (
+                  <optgroup label={`Customized parks (${groups.custom.length})`}>
+                    {groups.custom.map((t) => (
+                      <option key={t.id} value={t.id}>{`${t.emoji} ${fullTeamName(t)} (${t.ballparkName || "Unnamed Ballpark"})`}</option>
+                    ))}
+                  </optgroup>
+                )}
+                {groups.def.length > 0 && (
+                  <optgroup label={`Default park (${groups.def.length})`}>
+                    {groups.def.map((t) => (
+                      <option key={t.id} value={t.id}>{`${t.emoji} ${fullTeamName(t)} (Default park)`}</option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            </div>
+            <div className={s["wall-toggle-group"]}>
+              <span id="wall-toggle-label" className={s["select-label"]}>Wall</span>
+              <div className={s["wall-toggle"]} role="group" aria-labelledby="wall-toggle-label" data-testid="wall-toggle">
+                {WALL_STYLES.map((w) => (
+                  <button
+                    key={w.value}
+                    type="button"
+                    className={`${s["wall-btn"]}${fenceStyle === w.value ? ` ${s["is-active"]}` : ""}`}
+                    aria-pressed={fenceStyle === w.value}
+                    onClick={() => setFenceStyle(w.value)}
+                  >
+                    {w.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -240,7 +264,7 @@ export function DirtDiaryView() {
               <span className={s["team-emoji"]} aria-hidden="true">{team.emoji}</span>
               <span className={s["team-sub-name"]}>{fullTeamName(team)}</span>
             </div>
-            <ParkDiagram config={park} isDefault={isDefault} />
+            <ParkDiagram config={park} isDefault={isDefault} fenceStyle={fenceStyle} />
             <SurfaceBricks surfaces={sum.surfaces} leagueName={league.name} />
           </>
         ) : (
