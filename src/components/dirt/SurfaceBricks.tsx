@@ -44,13 +44,13 @@ export function SurfaceBricks({ surfaces, leagueName }: { surfaces: RankedSurfac
       <ul className={s["brick-rows"]}>
         {surfaces.map((x) => (
           <li key={x.name} className={s["brick-row"]} aria-label={`${x.name}: ${x.count} ${x.count === 1 ? "park" : "parks"}`}>
+            <span className={s["brick-label"]} aria-hidden="true">
+              {x.name}
+            </span>
             <span className={s["brick-set"]} aria-hidden="true">
               {Array.from({ length: x.count }, (_, i) => (
                 <Brick key={i} surface={x.name} />
               ))}
-            </span>
-            <span className={s["brick-label"]} aria-hidden="true">
-              {x.name} <strong>{x.count}</strong>
             </span>
           </li>
         ))}

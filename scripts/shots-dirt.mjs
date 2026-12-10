@@ -26,6 +26,7 @@ const ROLLERSVILLE = "6808246f1f942c4511716715"; // LF 402 / CF 523 / RF 331
 const HARMONY = "6805db0cac48194de3cd3ff6";
 const ARLINGTON = "6a94a6e17779930f8a20152b"; // LF 270 / CF 330
 const BALKS = "6805db0dac48194de3cd4186"; // uncustomized on 2026-12-08: drawn as the probable default
+const MAPLE = "6805db0cac48194de3cd3feb"; // most bricks on one surface (11 Grass on 2026-12-08)
 
 function startServer() {
   // next start runs as production, where db.ts wants MMOLDB_PASSWORD set; MMOLDB's guest login is public.
@@ -83,6 +84,16 @@ async function checkOverflow(page, label) {
 
 const card = (page) => page.locator("section[aria-labelledby='ballpark-title']");
 
+// Surface names sit in a fixed slot before their bricks; flag any name wider than the slot.
+async function checkBrickLabels(page, label) {
+  const wide = await page.evaluate(() =>
+    [...document.querySelectorAll("[data-testid='surface-bricks'] li > span:first-child")]
+      .filter((el) => el.scrollWidth > el.clientWidth)
+      .map((el) => el.textContent),
+  );
+  if (wide.length) problems.push(`${label}: surface name wider than its slot: ${wide.join(", ")}`);
+}
+
 let server;
 let exitCode = 1;
 try {
@@ -95,9 +106,11 @@ try {
     const page = await openPage(browser, width, BASE, `default@${width}`);
     await settle(page);
     await checkOverflow(page, `default@${width}`);
+    await checkBrickLabels(page, `default@${width}`);
     console.log(`default@${width}: url ${page.url()}`);
     await page.screenshot({ path: path.join(OUT, `dirt-${width}-full.png`), fullPage: true });
     await card(page).screenshot({ path: path.join(OUT, `dirt-${width}-card.png`) });
+    await page.locator("[data-testid='surface-bricks']").screenshot({ path: path.join(OUT, `dirt-${width}-bricks.png`) });
     await page.close();
   }
 
@@ -105,13 +118,16 @@ try {
     ["extreme-rollersville", SHINY, ROLLERSVILLE],
     ["extreme-arlington", HARMONY, ARLINGTON],
     ["default-park-balks", CRICKET, BALKS],
+    ["most-bricks-maple", MAPLE, null],
   ]) {
     for (const width of [1280, 390]) {
       const label = `${name}@${width}`;
-      const page = await openPage(browser, width, `${BASE}?league=${league}&team=${team}`, label);
+      const page = await openPage(browser, width, `${BASE}?league=${league}${team ? `&team=${team}` : ""}`, label);
       await settle(page);
       await checkOverflow(page, label);
+      await checkBrickLabels(page, label);
       await card(page).screenshot({ path: path.join(OUT, `dirt-${width}-${name}-card.png`) });
+      await page.locator("[data-testid='surface-bricks']").screenshot({ path: path.join(OUT, `dirt-${width}-${name}-bricks.png`) });
       await page.close();
     }
   }

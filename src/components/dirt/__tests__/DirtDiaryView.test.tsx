@@ -74,9 +74,14 @@ describe("DirtDiaryView", () => {
     const bricks = await screen.findByTestId("surface-bricks");
     expect(bricks.textContent).toContain("Clover surfaces");
     const rows = within(bricks).getAllByRole("listitem");
+    const surfaces = summarizeParks(clover).surfaces;
     expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(
-      summarizeParks(clover).surfaces.map((x) => `${x.name}: ${x.count} ${x.count === 1 ? "park" : "parks"}`),
+      surfaces.map((x) => `${x.name}: ${x.count} ${x.count === 1 ? "park" : "parks"}`),
     );
+    // Name first, no printed count: the bricks are the count.
+    expect(rows.map((r) => r.firstElementChild?.textContent)).toEqual(surfaces.map((x) => x.name));
+    expect(rows.map((r) => r.textContent)).toEqual(surfaces.map((x) => x.name));
+    rows.forEach((r, i) => expect(r.querySelectorAll("svg")).toHaveLength(surfaces[i].count));
     expect(bricks.querySelectorAll("svg")).toHaveLength(8);
   });
 

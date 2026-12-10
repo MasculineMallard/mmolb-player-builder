@@ -564,15 +564,16 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  columns: 4 240px;
+  columns: 3 300px;
   column-gap: 28px;
 }
 
+/* Name first in a fixed slot so each column's bricks start in line; the bricks are the count. */
 .brick-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
   break-inside: avoid;
   padding: 3px 0;
 }
@@ -588,19 +589,13 @@
   flex-shrink: 0;
 }
 
+/* Line height = brick height, so the name lines up with the first row of bricks when a set wraps. */
 .brick-label {
   font-size: 13.5px;
+  line-height: 24px;
   font-weight: 600;
   color: var(--foreground);
   white-space: nowrap;
-}
-
-.brick-label strong {
-  margin-left: 4px;
-  font-family: var(--mono);
-  font-weight: 700;
-  color: var(--gold);
-  font-variant-numeric: tabular-nums;
 }
 
 /* Field stage (up to 1120 px, centred) with HTML chips */
@@ -755,6 +750,7 @@
   }
   .park-chip-dist { padding: 2px 6px; gap: 4px; }
   .brick { width: 30px; height: 18px; }
+  .brick-label { line-height: 18px; }
   .park-chip-label { font-size: 10px; }
   .park-chip-val { font-size: 13px; }
   .park-chip-surface {
