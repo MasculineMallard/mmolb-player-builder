@@ -1,0 +1,562 @@
+{
+ "source": "options-r5/data.js snapshot of MMOLDB, 2026-12-08 06:26Z (active = played a Season 18 game)",
+ "leagues": {
+  "Clover": [
+   {
+    "id": "6805db0cac48194de3cd3ff7",
+    "leagueId": "6805db0cac48194de3cd3fe4",
+    "location": "Washington",
+    "name": "Baseball Team",
+    "emoji": "⚾",
+    "color": "de5500",
+    "ballparkName": "Washington Baseball Field",
+    "config": {
+     "surface": "Turf",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 330,
+     "wallHeight": 8,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 50000
+    }
+   },
+   {
+    "id": "6805db0cac48194de3cd400a",
+    "leagueId": "6805db0cac48194de3cd3fe4",
+    "location": "St. Louis",
+    "name": "Archers",
+    "emoji": "🏹",
+    "color": "00c45d",
+    "ballparkName": "Fletchers' Fairground",
+    "config": {
+     "surface": "Grass",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 330,
+     "wallHeight": 8,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 55000
+    }
+   },
+   {
+    "id": "6805db0cac48194de3cd401d",
+    "leagueId": "6805db0cac48194de3cd3fe4",
+    "location": "Anaheim",
+    "name": "Angles",
+    "emoji": "📐",
+    "color": "bf6a15",
+    "ballparkName": "Perpendicular Park",
+    "config": {
+     "surface": "Grass",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 320,
+     "wallHeight": 8,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 50000
+    }
+   },
+   {
+    "id": "6805db0cac48194de3cd407c",
+    "leagueId": "6805db0cac48194de3cd3fe4",
+    "location": "Baltimore",
+    "name": "Lady Beetles",
+    "emoji": "🐞",
+    "color": "de0000",
+    "ballparkName": "The Terrarium",
+    "config": {
+     "surface": "Tall Grass",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 330,
+     "wallHeight": 8,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 50000
+    }
+   },
+   {
+    "id": "6805db0cac48194de3cd40a2",
+    "leagueId": "6805db0cac48194de3cd3fe4",
+    "location": "Seattle",
+    "name": "Shine",
+    "emoji": "🌟",
+    "color": "e8e400",
+    "ballparkName": "The Perihelion",
+    "config": {
+     "surface": "Grass",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 330,
+     "wallHeight": 8,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 55000
+    }
+   },
+   {
+    "id": "6805db0cac48194de3cd40b5",
+    "leagueId": "6805db0cac48194de3cd3fe4",
+    "location": "Chicago",
+    "name": "Seers",
+    "emoji": "👁️",
+    "color": "4e337d",
+    "ballparkName": "Crystal Ballpark",
+    "config": {
+     "surface": "Grass",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 330,
+     "wallHeight": 8,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 45000
+    }
+   },
+   {
+    "id": "6805db0cac48194de3cd40ee",
+    "leagueId": "6805db0cac48194de3cd3fe4",
+    "location": "Atlanta",
+    "name": "Tree Frogs",
+    "emoji": "🐸",
+    "color": "068200",
+    "ballparkName": "The Canopy",
+    "config": {
+     "surface": "Mud",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 330,
+     "wallHeight": 8,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 50000
+    }
+   },
+   {
+    "id": "6805db0cac48194de3cd4101",
+    "leagueId": "6805db0cac48194de3cd3fe4",
+    "location": "Miami",
+    "name": "Merfolk",
+    "emoji": "🧜",
+    "color": "a724b3",
+    "ballparkName": "The Tank",
+    "config": {
+     "surface": "Sand",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 330,
+     "wallHeight": 8,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 50000
+    }
+   }
+  ],
+  "Cricket": [
+   {
+    "id": "6805db0dac48194de3cd4186",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Blagoevgrad",
+    "name": "Balks",
+    "emoji": "🐎",
+    "color": "5e2c13",
+    "ballparkName": "Hesitation Station",
+    "config": null
+   },
+   {
+    "id": "680649d3709b8b12f78c29db",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Maine",
+    "name": "Characters",
+    "emoji": "👷‍♀️",
+    "color": "087500",
+    "ballparkName": "Character Field",
+    "config": {
+     "surface": "Tall Grass",
+     "leftField": 370,
+     "centerField": 400,
+     "rightField": 360,
+     "wallHeight": 50,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 50000
+    }
+   },
+   {
+    "id": "68064cbd9edf4f7b4603246d",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Green Bay",
+    "name": "Polar Vortex",
+    "emoji": "☃️",
+    "color": "8d28d8",
+    "ballparkName": "Green Bay Snow Squall Dome",
+    "config": {
+     "surface": "Ice",
+     "leftField": 330,
+     "centerField": 410,
+     "rightField": 330,
+     "wallHeight": 50,
+     "basepathLength": 120,
+     "foulTerritoryLine": 60,
+     "lighting": 500
+    }
+   },
+   {
+    "id": "68079fddf9b67839f528c6f6",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Kamen",
+    "name": "Riders",
+    "emoji": "🦗",
+    "color": "2e8b57",
+    "ballparkName": "Mountain Quarry Park",
+    "config": {
+     "surface": "Dirt",
+     "leftField": 300,
+     "centerField": 300,
+     "rightField": 300,
+     "wallHeight": 1,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 50000
+    }
+   },
+   {
+    "id": "6807c9294251378d1ace111f",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Iron River",
+    "name": "Immaterial Rainy Days",
+    "emoji": "☔",
+    "color": "262163",
+    "ballparkName": "Iron River Damp Field Fairgrounds",
+    "config": {
+     "surface": "Mud",
+     "leftField": 370,
+     "centerField": 400,
+     "rightField": 370,
+     "wallHeight": 50,
+     "basepathLength": 90,
+     "foulTerritoryLine": 120,
+     "lighting": 50000
+    }
+   },
+   {
+    "id": "6808966b905315bd0634a1e8",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Little Snoring",
+    "name": "Sleepers",
+    "emoji": "🛏️",
+    "color": "ffcb13",
+    "ballparkName": "Little Snoring Loud Field",
+    "config": {
+     "surface": "Grass",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 330,
+     "wallHeight": 8,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 45000
+    }
+   },
+   {
+    "id": "6808cc7d3e8622e7fbee0306",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Murmansk",
+    "name": "Deep Earth Macaroni",
+    "emoji": "💀",
+    "color": "ac0082",
+    "ballparkName": "Murmansk Boring Hole Coliseum",
+    "config": {
+     "surface": "Tall Grass",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 330,
+     "wallHeight": 8,
+     "basepathLength": 80,
+     "foulTerritoryLine": 60,
+     "lighting": 50000
+    }
+   },
+   {
+    "id": "68092801905315bd0634a52a",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Saint Keverne",
+    "name": "Ship Breakers Club",
+    "emoji": "🌊",
+    "color": "133536",
+    "ballparkName": "Lizard Point Park",
+    "config": {
+     "surface": "Mud",
+     "leftField": 330,
+     "centerField": 369,
+     "rightField": 330,
+     "wallHeight": 28,
+     "basepathLength": 60,
+     "foulTerritoryLine": 20,
+     "lighting": 35000
+    }
+   },
+   {
+    "id": "680a6a7fc68e9f3ac834d7d1",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Ringford",
+    "name": "Adventures",
+    "emoji": "💪",
+    "color": "fbbe20",
+    "ballparkName": "Muscle Statue Stadium",
+    "config": {
+     "surface": "Flesh",
+     "leftField": 350,
+     "centerField": 410,
+     "rightField": 340,
+     "wallHeight": 32,
+     "basepathLength": 97,
+     "foulTerritoryLine": 75,
+     "lighting": 55000
+    }
+   },
+   {
+    "id": "680ab862c68e9f3ac834d99b",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Camelot",
+    "name": "Round Tables",
+    "emoji": "⚔️",
+    "color": "9c7733",
+    "ballparkName": "Camelot Castle Grounds",
+    "config": {
+     "surface": "Concrete",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 330,
+     "wallHeight": 35,
+     "basepathLength": 110,
+     "foulTerritoryLine": 20,
+     "lighting": 50000
+    }
+   },
+   {
+    "id": "680acd0e1d2800e67a866d13",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Adamstown",
+    "name": "Pan Galactic Blasters",
+    "emoji": "🚀",
+    "color": "102457",
+    "ballparkName": "Dolphins Departure Dome",
+    "config": {
+     "surface": "Metallic",
+     "leftField": 330,
+     "centerField": 412,
+     "rightField": 330,
+     "wallHeight": 8,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 50000
+    }
+   },
+   {
+    "id": "680b9f79ecda7a92d4c14bcc",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Idita",
+    "name": "Rods",
+    "emoji": "🐺",
+    "color": "b4e0f5",
+    "ballparkName": "Husky Dome",
+    "config": {
+     "surface": "Snow",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 330,
+     "wallHeight": 8,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 50000
+    }
+   },
+   {
+    "id": "680f3b377d5b06095ef48549",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Bumbli",
+    "name": "Bees",
+    "emoji": "🐝",
+    "color": "3f0078",
+    "ballparkName": "Lavender Field",
+    "config": {
+     "surface": "Grass",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 330,
+     "wallHeight": 1,
+     "basepathLength": 66,
+     "foulTerritoryLine": 20,
+     "lighting": 80000
+    }
+   },
+   {
+    "id": "68452eb6ed58166c1895b382",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Sedona",
+    "name": "Sky Readers",
+    "emoji": "✨",
+    "color": "8d04d7",
+    "ballparkName": "Spirit Vortex Field",
+    "config": null
+   },
+   {
+    "id": "6855b2eed613545fed9fce66",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Pueblo",
+    "name": "Spicy Green Chilies",
+    "emoji": "🌶️",
+    "color": "007d1b",
+    "ballparkName": "State Fairgrounds",
+    "config": {
+     "surface": "Tall Grass",
+     "leftField": 340,
+     "centerField": 400,
+     "rightField": 200,
+     "wallHeight": 10,
+     "basepathLength": 100,
+     "foulTerritoryLine": 60,
+     "lighting": 50000
+    }
+   },
+   {
+    "id": "686445aef0936ac52fa9d8c1",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Minneapolis",
+    "name": "Abyssal Tigers",
+    "emoji": "🐅",
+    "color": "f74545",
+    "ballparkName": "Iron Circle Stadium",
+    "config": null
+   },
+   {
+    "id": "68618f0560b66eb2d94d4fee",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Slaidburn",
+    "name": "Marches",
+    "emoji": "🎺",
+    "color": "ff8000",
+    "ballparkName": "Slaidburn Parade Grounds",
+    "config": {
+     "surface": "Grass",
+     "leftField": 350,
+     "centerField": 420,
+     "rightField": 350,
+     "wallHeight": 40,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 50000
+    }
+   },
+   {
+    "id": "68843c7b0a4902fcc3c63d8c",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Minneapolis",
+    "name": "Truckers",
+    "emoji": "🚚",
+    "color": "460606",
+    "ballparkName": "Big Stop Lot",
+    "config": {
+     "surface": "Concrete",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 330,
+     "wallHeight": 8,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 50000
+    }
+   },
+   {
+    "id": "68eda1a161ba1f1835471f9b",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Rochester",
+    "name": "Prominent Toy Lilacs",
+    "emoji": "🌸",
+    "color": "5b2067",
+    "ballparkName": "Strong Museum Dome",
+    "config": {
+     "surface": "Rubber",
+     "leftField": 330,
+     "centerField": 390,
+     "rightField": 330,
+     "wallHeight": 8,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 50000
+    }
+   },
+   {
+    "id": "68edd56b1e4d787c186e5959",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Kennebunkport",
+    "name": "Catalyst Kittens",
+    "emoji": "🐱",
+    "color": "356fd9",
+    "ballparkName": "Kennebunkport Field",
+    "config": null
+   },
+   {
+    "id": "6853703353cbd2ebc15411a3",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Night",
+    "name": "Blessings Of Darkness",
+    "emoji": "🌌",
+    "color": "000000",
+    "ballparkName": "Beautiful Stars Dome",
+    "config": {
+     "surface": "Snow",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 330,
+     "wallHeight": 8,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 500
+    }
+   },
+   {
+    "id": "6807ff3d7689893098a2f9c5",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "Gloucester",
+    "name": "Rolling Cheeses",
+    "emoji": "🧀",
+    "color": "ffbd2e",
+    "ballparkName": "Old Milk Dome",
+    "config": {
+     "surface": "Tall Grass",
+     "leftField": 330,
+     "centerField": 395,
+     "rightField": 330,
+     "wallHeight": 7,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 47500
+    }
+   },
+   {
+    "id": "68410158f415a392f733fb0d",
+    "leagueId": "6805db0cac48194de3cd3fec",
+    "location": "North Bethesda",
+    "name": "Baked Fried Newts",
+    "emoji": "🦎",
+    "color": "b8551c",
+    "ballparkName": "North Bethesda Creeks Ponds Grounds",
+    "config": {
+     "surface": "Mud",
+     "leftField": 330,
+     "centerField": 400,
+     "rightField": 330,
+     "wallHeight": 8,
+     "basepathLength": 90,
+     "foulTerritoryLine": 60,
+     "lighting": 50000
+    }
+   }
+  ]
+ }
+}

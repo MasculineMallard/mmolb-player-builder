@@ -9,6 +9,7 @@ const HOME_TOOLS = [
   { href: "/batter", emoji: "💪", label: "Better Batter Builder", description: "Plan batting stat allocation and boon choices" },
   { href: "/shop", emoji: "🧵", label: "Super Slugger Sartoria", description: "Build your ideal batter items to fill stat gaps" },
   { href: "/pitcher-shop", emoji: "🎩", label: "Heroic Hurler Haberdashery", description: "Build your ideal pitcher items to fill stat gaps" },
+  { href: "/dirt", emoji: "🏟️", label: "Debonair DIRT Diary", description: "Dimensions, Illumination, Relics & Terrain for every ballpark" },
 ] as const;
 
 export default function Home() {

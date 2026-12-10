@@ -17,6 +17,7 @@ const EXPECTED_ORDER = [
   "Better Batter Builder",
   "Super Slugger Sartoria",
   "Heroic Hurler Haberdashery",
+  "Debonair DIRT Diary",
 ];
 
 describe("NavLinks", () => {
@@ -27,7 +28,12 @@ describe("NavLinks", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
     const allLabels = screen.getAllByRole("link").map((link) => link.textContent);
-    expect(allLabels.slice(0, 6)).toEqual(EXPECTED_ORDER);
-    expect(allLabels.slice(6)).toEqual(EXPECTED_ORDER);
+    expect(allLabels.slice(0, EXPECTED_ORDER.length)).toEqual(EXPECTED_ORDER);
+    expect(allLabels.slice(EXPECTED_ORDER.length)).toEqual(EXPECTED_ORDER);
+  });
+
+  it("links the Debonair DIRT Diary to /dirt", () => {
+    render(<NavLinks />);
+    expect(screen.getByRole("link", { name: "Debonair DIRT Diary" }).getAttribute("href")).toBe("/dirt");
   });
 });

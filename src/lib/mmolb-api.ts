@@ -159,6 +159,35 @@ export function fetchTeam(id: string): Promise<MmolbApiTeam> {
   return apiFetch<MmolbApiTeam>(`/team/${id}`);
 }
 
+export interface MmolbApiBallparkConfig {
+  PlayingSurface: string;
+  LeftFieldDepth: number;
+  CenterFieldDepth: number;
+  RightFieldDepth: number;
+  WallHeight: number;
+  BasepathLength: number;
+  FoulTerritoryLine: number;
+  Lighting: number;
+}
+
+/** The ballpark fields of a team doc. BallparkConfig is null until a team changes a setting. */
+export interface MmolbApiTeamBallpark {
+  _id: string;
+  Name: string;
+  Location: string;
+  Emoji: string;
+  Color: string;
+  League: string;
+  BallparkName: string | null;
+  BallparkConfig: MmolbApiBallparkConfig | null;
+  /** Equipped relic ids like "greater-shining", "lesser-joyful"; null when none. */
+  BallparkRelics: string[] | null;
+}
+
+export function fetchTeamBallpark(id: string): Promise<MmolbApiTeamBallpark> {
+  return apiFetch<MmolbApiTeamBallpark>(`/team/${id}`);
+}
+
 export function fetchPlayerRecord(id: string): Promise<{ records: MmolbApiPlayerRecord[] }> {
   return apiFetch<{ records: MmolbApiPlayerRecord[] }>(`/playerrecord/${id}`);
 }
