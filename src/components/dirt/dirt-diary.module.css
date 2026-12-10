@@ -559,7 +559,7 @@
   gap: 8px;
 }
 
-/* Most common first, flowing down each column, so the panel has no empty right side. */
+/* Most common first, flowing down each column; 300 px columns fit six bricks per line. */
 .brick-rows {
   list-style: none;
   margin: 0;
@@ -568,10 +568,12 @@
   column-gap: 28px;
 }
 
-/* Name first in a fixed slot so each column's bricks start in line; the bricks are the count. */
+/* Name first in a fixed slot so each column's bricks start in line; the bricks are the count.
+   The slot is in em so it grows with the text under text-only zoom (5.4em = 73 px at 13.5 px). */
 .brick-row {
+  font-size: 13.5px;
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: 5.4em minmax(0, 1fr);
   align-items: start;
   gap: 10px;
   break-inside: avoid;
@@ -591,7 +593,6 @@
 
 /* Line height = brick height, so the name lines up with the first row of bricks when a set wraps. */
 .brick-label {
-  font-size: 13.5px;
   line-height: 24px;
   font-weight: 600;
   color: var(--foreground);

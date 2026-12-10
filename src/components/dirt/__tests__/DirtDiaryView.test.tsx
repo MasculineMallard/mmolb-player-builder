@@ -34,34 +34,41 @@ const pineapple: BallparkTeam[] = [
 ];
 const pineappleLeague = { id: PINEAPPLE, name: "Pineapple", emoji: "🍍", color: "feea63", type: "Greater" as const };
 
-const payload: BallparksPayload = {
-  asOf: "2026-12-08T06:26:42Z",
-  season: 18,
-  game: summarizeParks([...cricket, ...clover, ...pineapple]),
-  leagues: [
-    { id: CLOVER, name: "Clover", emoji: "☘️", color: "39993a", type: "Greater", summary: summarizeParks(clover), teams: clover },
-    { ...pineappleLeague, summary: summarizeParks(pineapple), teams: pineapple },
-    { id: CRICKET, name: "Cricket", emoji: "🦗", color: "4a8546", type: "Lesser", summary: summarizeParks(cricket), teams: cricket },
-  ],
-  probableDefault: PROBABLE_DEFAULT,
-};
+function payloadWith(pine: BallparkTeam[] = pineapple, cri: BallparkTeam[] = cricket): BallparksPayload {
+  return {
+    asOf: "2026-12-08T06:26:42Z",
+    season: 18,
+    game: summarizeParks([...cri, ...clover, ...pine]),
+    leagues: [
+      { id: CLOVER, name: "Clover", emoji: "☘️", color: "39993a", type: "Greater", summary: summarizeParks(clover), teams: clover },
+      { ...pineappleLeague, summary: summarizeParks(pine), teams: pine },
+      { id: CRICKET, name: "Cricket", emoji: "🦗", color: "4a8546", type: "Lesser", summary: summarizeParks(cri), teams: cri },
+    ],
+    probableDefault: PROBABLE_DEFAULT,
+  };
+}
+
+/** What /api/ballparks serves in the current test; the live team route serves the same rows. */
+let current = payloadWith();
 
 const PUEBLO_RELICS = ["greater-shining", "greater-joyful", "lesser-joyful", "lesser-shining", "lesser-joyful"];
 
-function liveFor(id: string): LiveBallpark {
-  const row = [...cricket, ...clover, ...pineapple].find((t) => t.id === id)!;
-  return { ...row, relics: id === PUEBLO ? PUEBLO_RELICS : [] };
+function liveFor(id: string): LiveBallpark | null {
+  const row = current.leagues.flatMap((l) => l.teams).find((t) => t.id === id);
+  return row ? { ...row, relics: id === PUEBLO ? PUEBLO_RELICS : [] } : null;
 }
 
 const fetchMock = vi.fn(async (url: string) => {
-  if (url === "/pop/api/ballparks") return { ok: true, json: async () => payload };
+  if (url === "/pop/api/ballparks") return { ok: true, json: async () => current };
   const m = url.match(/^\/pop\/api\/teams\/([^/]+)\/ballpark$/);
-  if (m) return { ok: true, json: async () => liveFor(decodeURIComponent(m[1])) };
+  const live = m ? liveFor(decodeURIComponent(m[1])) : null;
+  if (live) return { ok: true, json: async () => live };
   return { ok: false, status: 404, json: async () => ({}) };
 });
 
 beforeEach(() => {
   search.value = "";
+  current = payloadWith();
   window.history.replaceState(null, "", "/");
   fetchMock.mockClear();
   vi.stubGlobal("fetch", fetchMock);
@@ -92,28 +99,55 @@ describe("DirtDiaryView", () => {
     expect(bricks.textContent).toContain("Clover surfaces");
     const rows = within(bricks).getAllByRole("listitem");
     const surfaces = summarizeParks(clover).surfaces;
-    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(
+    // Screen readers get the count in words; the visible row is the name, then the bricks, no number.
+    expect(rows.map((r) => r.querySelector(".sr-only")?.textContent)).toEqual(
       surfaces.map((x) => `${x.name}: ${x.count} ${x.count === 1 ? "park" : "parks"}`),
     );
-    // Name first, no printed count: the bricks are the count.
-    expect(rows.map((r) => r.firstElementChild?.textContent)).toEqual(surfaces.map((x) => x.name));
-    expect(rows.map((r) => r.textContent)).toEqual(surfaces.map((x) => x.name));
-    rows.forEach((r, i) => expect(r.querySelectorAll("svg")).toHaveLength(surfaces[i].count));
+    expect(rows.map((r) => r.children[0].textContent)).toEqual(surfaces.map((x) => x.name));
+    rows.forEach((r, i) => {
+      expect(r.children[0].getAttribute("aria-hidden")).toBe("true");
+      expect(r.children[1].getAttribute("aria-hidden")).toBe("true");
+      expect(r.children[1].textContent).toBe("");
+      expect(r.children[1].querySelectorAll("svg")).toHaveLength(surfaces[i].count);
+    });
     expect(bricks.querySelectorAll("svg")).toHaveLength(8);
   });
 
   it("opens on Pineapple's first park when the Badgers aren't listed", async () => {
     const withoutBadgers = pineapple.filter((t) => t.id !== BADGERS);
-    fetchMock.mockImplementationOnce(async () => ({
-      ok: true,
-      json: async () => ({
-        ...payload,
-        leagues: payload.leagues.map((l) => (l.id === PINEAPPLE ? { ...l, summary: summarizeParks(withoutBadgers), teams: withoutBadgers } : l)),
-      }),
-    }));
+    current = payloadWith(withoutBadgers);
     render(<DirtDiaryView />);
     expect(await screen.findByRole("heading", { level: 2, name: "The Brume" })).toBeTruthy();
     await waitFor(() => expect(window.location.search).toBe(`?league=${PINEAPPLE}&team=${withoutBadgers[0].id}`));
+  });
+
+  it("follows the Badgers if they move to another league", async () => {
+    current = payloadWith([pineapple[0]], [...cricket, { ...pineapple[1], leagueId: CRICKET }]);
+    render(<DirtDiaryView />);
+    expect(await screen.findByRole("heading", { level: 2, name: "Sett Expanse" })).toBeTruthy();
+    await waitFor(() => expect(window.location.search).toBe(`?league=${CRICKET}&team=${BADGERS}`));
+  });
+
+  it("opens the Badgers drawn as the probable default if their park isn't customized", async () => {
+    current = payloadWith([pineapple[0], { ...pineapple[1], config: null }]);
+    render(<DirtDiaryView />);
+    expect(await screen.findByText("Probable default park")).toBeTruthy();
+    expect((screen.getByLabelText("Select team ballpark") as HTMLSelectElement).value).toBe(BADGERS);
+  });
+
+  it("opens a link that names only a team on that team's league and park", async () => {
+    search.value = `team=${PUEBLO}`;
+    render(<DirtDiaryView />);
+    expect(await screen.findByRole("heading", { level: 2, name: "State Fairgrounds" })).toBeTruthy();
+    await waitFor(() => expect(window.location.search).toBe(`?league=${CRICKET}&team=${PUEBLO}`));
+  });
+
+  it("skips an empty Pineapple for the first league with parks", async () => {
+    const all = payloadWith([]);
+    current = { ...all, leagues: [all.leagues[1], all.leagues[2]] }; // Pineapple (no teams) first, then Cricket
+    render(<DirtDiaryView />);
+    await waitFor(() => expect(window.location.search).toMatch(new RegExp(`^\\?league=${CRICKET}&team=`)));
+    expect(screen.queryByText(/No team in this league/)).toBeNull();
   });
 
   it("shows the park's own number beside each range bar", async () => {

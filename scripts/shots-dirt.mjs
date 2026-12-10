@@ -84,13 +84,13 @@ async function checkOverflow(page, label) {
 
 const card = (page) => page.locator("section[aria-labelledby='ballpark-title']");
 
-// Surface names sit in a fixed slot before their bricks; flag any name wider than the slot.
+// Surface names sit in a fixed slot before their bricks; flag any name wider than the slot, or no names found at all.
 async function checkBrickLabels(page, label) {
-  const wide = await page.evaluate(() =>
-    [...document.querySelectorAll("[data-testid='surface-bricks'] li > span:first-child")]
-      .filter((el) => el.scrollWidth > el.clientWidth)
-      .map((el) => el.textContent),
-  );
+  const { found, wide } = await page.evaluate(() => {
+    const names = [...document.querySelectorAll("[data-testid='surface-bricks'] [data-surface-name]")];
+    return { found: names.length, wide: names.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.textContent) };
+  });
+  if (found === 0) problems.push(`${label}: no surface names found (markup changed?)`);
   if (wide.length) problems.push(`${label}: surface name wider than its slot: ${wide.join(", ")}`);
 }
 

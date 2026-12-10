@@ -43,8 +43,8 @@ export function SurfaceBricks({ surfaces, leagueName }: { surfaces: RankedSurfac
       <span className={s["weather-label"]}>{leagueName} surfaces</span>
       <ul className={s["brick-rows"]}>
         {surfaces.map((x) => (
-          <li key={x.name} className={s["brick-row"]} aria-label={`${x.name}: ${x.count} ${x.count === 1 ? "park" : "parks"}`}>
-            <span className={s["brick-label"]} aria-hidden="true">
+          <li key={x.name} className={s["brick-row"]}>
+            <span className={s["brick-label"]} aria-hidden="true" data-surface-name="">
               {x.name}
             </span>
             <span className={s["brick-set"]} aria-hidden="true">
@@ -52,6 +52,7 @@ export function SurfaceBricks({ surfaces, leagueName }: { surfaces: RankedSurfac
                 <Brick key={i} surface={x.name} />
               ))}
             </span>
+            <span className="sr-only">{`${x.name}: ${x.count} ${x.count === 1 ? "park" : "parks"}`}</span>
           </li>
         ))}
       </ul>

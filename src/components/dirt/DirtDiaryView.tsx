@@ -67,15 +67,19 @@ export function DirtDiaryView() {
     };
   }, []);
 
+  // The URL's league, else the league holding the URL's team, else the Badgers' league, else Pineapple, else any league with parks.
   const league = useMemo(() => {
     if (!payload || payload.leagues.length === 0) return null;
+    const holding = (id: string | null) => (id ? payload.leagues.find((l) => l.teams.some((t) => t.id === id)) : undefined);
     return (
       payload.leagues.find((l) => l.id === leagueId) ??
-      payload.leagues.find((l) => l.teams.some((t) => t.id === DEFAULT_TEAM)) ??
-      payload.leagues.find((l) => l.name === DEFAULT_LEAGUE_NAME) ??
+      holding(teamId) ??
+      holding(DEFAULT_TEAM) ??
+      payload.leagues.find((l) => l.name === DEFAULT_LEAGUE_NAME && l.teams.length > 0) ??
+      payload.leagues.find((l) => l.teams.length > 0) ??
       payload.leagues[0]
     );
-  }, [payload, leagueId]);
+  }, [payload, leagueId, teamId]);
 
   const groups = useMemo(() => splitTeams(league?.teams ?? []), [league]);
   const row = league ? (league.teams.find((t) => t.id === teamId) ?? league.teams.find((t) => t.id === defaultTeamId(league)) ?? null) : null;
