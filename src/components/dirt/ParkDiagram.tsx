@@ -64,7 +64,8 @@ export function ParkDiagram({ config, isDefault }: ParkDiagramProps) {
   const stadiumClip = `${prefix}-stadium`;
   const patId = `${prefix}-hatch`;
   const glowId = `${prefix}-glow`;
-  const goldDash = isDefault ? { strokeDasharray: "7 5", opacity: 0.58 } : {};
+  // Open lines on a default park are already dashed in the geometry (they start and end on a dash).
+  const goldFaint = isDefault ? { opacity: 0.58 } : {};
   const goldMinor = isDefault ? { strokeDasharray: "5 4", opacity: 0.58 } : {};
 
   const label =
@@ -129,44 +130,30 @@ export function ParkDiagram({ config, isDefault }: ParkDiagramProps) {
               </g>
             )}
 
-            <path d={d.foulGuidePath} fill="none" stroke={c.blue} strokeWidth="1" strokeDasharray="4 5" opacity="0.38" vectorEffect={NS} />
-            <path
-              d={d.foulStandsPath}
-              fill="none"
-              stroke={c.blue}
-              strokeWidth="1.2"
-              opacity={isDefault ? 0.52 : 0.8}
-              strokeDasharray={isDefault ? "5 4" : undefined}
-              vectorEffect={NS}
-            />
+            <path d={d.foulGuidePath} fill="none" stroke={c.blue} strokeWidth="1" opacity="0.38" vectorEffect={NS} />
+            <path d={d.foulStandsPath} fill="none" stroke={c.blue} strokeWidth="1.2" opacity={isDefault ? 0.52 : 0.8} vectorEffect={NS} />
             <path d={d.foulExtPath} fill="none" stroke={c.blue} strokeWidth="1.2" opacity="0.82" vectorEffect={NS} />
             <path d={d.wallEdgePath} fill="none" stroke={c.blue} strokeWidth="1.2" opacity={isDefault ? 0.48 : 0.82} vectorEffect={NS} />
 
-            <g clipPath={`url(#${fairClip})`}>
-              <line x1="0" y1="0" x2="0" y2={-g.cf} stroke={c.blue} strokeWidth="1" strokeDasharray="4 5" opacity="0.38" vectorEffect={NS} />
-              <path d={d.outfieldArcPath} fill="none" stroke={c.blue} strokeWidth="1" strokeDasharray="4 5" opacity="0.58" vectorEffect={NS} />
-              <path d={d.outfieldArcTicks} fill="none" stroke={c.blue} strokeWidth="1.1" opacity="0.65" vectorEffect={NS} />
-              {d.outfieldCircles.map((oc, i) => (
-                <g key={i}>
-                  <circle cx={oc.cx} cy={oc.cy} r={oc.r} fill="none" stroke={c.blue} strokeWidth="1.15" opacity="0.72" vectorEffect={NS} />
-                  <path d={oc.crossPath} fill="none" stroke={c.blue} strokeWidth="1.1" opacity="0.72" vectorEffect={NS} />
-                </g>
-              ))}
-              <circle cx="0" cy={d.moundY} r={d.infieldArcR} fill="none" stroke={c.gold} strokeWidth="1.5" {...goldDash} vectorEffect={NS} />
-            </g>
+            <path d={d.centreLinePath} fill="none" stroke={c.blue} strokeWidth="1" opacity="0.45" vectorEffect={NS} data-testid="centre-line" />
+            <path d={d.outfieldArcPath} fill="none" stroke={c.blue} strokeWidth="1" opacity="0.58" vectorEffect={NS} data-testid="outfield-arc" />
+            {d.outfieldCircles.map((oc, i) => (
+              <g key={i} data-testid="outfield-circle">
+                <circle cx={oc.cx} cy={oc.cy} r={oc.r} fill="none" stroke={c.blue} strokeWidth="1.15" opacity="0.72" vectorEffect={NS} />
+                <path d={oc.crossPath} fill="none" stroke={c.blue} strokeWidth="1.1" opacity="0.72" vectorEffect={NS} />
+              </g>
+            ))}
+            <path d={d.infieldArcPath} fill="none" stroke={c.gold} strokeWidth="1.5" {...goldFaint} vectorEffect={NS} data-testid="infield-arc" />
 
             <path d={d.basepathPath} fill="none" stroke={c.blue} strokeWidth="1.2" opacity={isDefault ? 0.58 : 0.9} vectorEffect={NS} />
 
-            <circle cx="0" cy="0" r="13" fill={c.infield} stroke={c.gold} strokeWidth="1.3" {...goldMinor} vectorEffect={NS} />
-            <path d="M-10.6 0A10.6 10.6 0 0 1 10.6 0" fill="none" stroke={c.blue} strokeWidth="1" opacity="0.55" vectorEffect={NS} />
-            <path d="M-16 0A16 16 0 0 1 16 0" fill="none" stroke={c.blue} strokeWidth="1" strokeDasharray="3.5 3.5" opacity="0.7" vectorEffect={NS} />
-            <g fill={PARK_PALETTE.ground} fillOpacity="0.7" stroke={c.blue} strokeWidth="1.1" vectorEffect={NS}>
-              <rect x="-8.2" y="-3" width="4" height="6" />
-              <rect x="4.2" y="-3" width="4" height="6" />
-            </g>
+            <circle cx="0" cy="0" r={d.homeR} fill={c.infield} stroke={c.gold} strokeWidth="1.3" {...goldMinor} vectorEffect={NS} />
 
-            <path d={d.foulLinesPath} fill="none" stroke={c.gold} strokeWidth="1.9" strokeLinecap="round" {...goldDash} vectorEffect={NS} data-testid="foul-lines" />
-            <path d={d.fenceLinePath} fill="none" stroke={c.gold} strokeWidth="1.9" strokeLinecap="round" {...goldDash} vectorEffect={NS} data-testid="fence-line" />
+            <path d={d.foulLinesPath} fill="none" stroke={c.gold} strokeWidth="1.9" strokeLinecap={isDefault ? "butt" : "round"} {...goldFaint} vectorEffect={NS} data-testid="foul-lines" />
+            <path d={d.fenceLinePath} fill="none" stroke={c.gold} strokeWidth="1.9" strokeLinecap={isDefault ? "butt" : "round"} {...goldFaint} vectorEffect={NS} data-testid="fence-line" />
+            {d.batterBoxes.map((b, i) => (
+              <rect key={i} x={b.x} y={b.y} width={b.w} height={b.h} fill={c.infield} stroke={c.blue} strokeWidth="1.1" vectorEffect={NS} />
+            ))}
 
             <circle cx="0" cy={d.moundY} r={d.moundR} fill={c.infield} stroke={c.gold} strokeWidth="1.4" {...goldMinor} vectorEffect={NS} />
             <rect x="-2.6" y={Math.round((d.moundY - 0.9) * 10) / 10} width="5.2" height="1.8" rx="0.6" fill={c.cream} />

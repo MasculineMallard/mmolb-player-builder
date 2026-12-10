@@ -23,6 +23,12 @@ function pct(val: number, min: number, max: number): number {
   return p < 0 ? 0 : p > 100 ? 100 : p;
 }
 
+/** Keeps the whole park square inside the track, even at the game min or max. */
+const MARKER_PX = 10;
+function markerLeft(p: number): string {
+  return `calc(${p.toFixed(2)}% - ${((p / 100) * MARKER_PX).toFixed(2)}px)`;
+}
+
 export interface LeagueRangesProps {
   game: Record<SettingKey, Range> | null;
   league: Record<SettingKey, Range> | null;
@@ -98,19 +104,25 @@ export function LeagueRanges({ game, league, park, isDefault, teamLabel }: Leagu
                   {hasTeamVal && (
                     <div
                       className={`${s["dr-marker"]} ${isDefault ? s["is-default"] : ""}`}
-                      style={{ left: `${pct(teamVal, g.min, g.max).toFixed(2)}%` }}
+                      style={{ left: markerLeft(pct(teamVal, g.min, g.max)) }}
                       title={`${teamLabel}: ${teamValStr}`}
+                      data-testid="park-marker"
                     />
                   )}
                 </div>
                 <span className={`${s["dr-bound"]} ${s["dr-bound-max"]}`} title="Game-wide max">{gMaxStr}</span>
               </div>
-              <div className={s["dr-nums"]} title="League min / avg / max">
-                <span>{minStr}</span>
-                <span className={s["dr-sep"]}>/</span>
-                <span className={s["dr-num-avg"]}>{avgStr}</span>
-                <span className={s["dr-sep"]}>/</span>
-                <span>{maxStr}</span>
+              <div className={s["dr-nums"]}>
+                <span className={`${s["dr-num-park"]} ${isDefault ? s["is-default"] : ""}`} title={`${teamLabel}: ${teamValStr}`}>
+                  {hasTeamVal ? formatSetting(teamVal, key) : ""}
+                </span>
+                <span title="League min / avg / max">
+                  <span>{minStr}</span>
+                  <span className={s["dr-sep"]}>/</span>
+                  <span className={s["dr-num-avg"]}>{avgStr}</span>
+                  <span className={s["dr-sep"]}>/</span>
+                  <span>{maxStr}</span>
+                </span>
               </div>
             </div>
           );

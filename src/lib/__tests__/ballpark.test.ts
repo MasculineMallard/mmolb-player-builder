@@ -2,17 +2,14 @@ import { describe, it, expect } from "vitest";
 import {
   PROBABLE_DEFAULT,
   SETTING_KEYS,
-  parkDelta,
   rankSurfaces,
   summarizeParks,
-  topSurfaces,
   type BallparkTeam,
 } from "../ballpark";
 import fixture from "./__fixtures__/ballparks-cricket-clover-2026-12-08.json";
 
 const cricket = fixture.leagues.Cricket as BallparkTeam[];
 const clover = fixture.leagues.Clover as BallparkTeam[];
-const PUEBLO_ID = "6855b2eed613545fed9fce66";
 
 describe("summarizeParks: Cricket snapshot (2026-12-08)", () => {
   const s = summarizeParks(cricket);
@@ -42,19 +39,6 @@ describe("summarizeParks: Cricket snapshot (2026-12-08)", () => {
     ]);
     expect(s.surfaces.reduce((n, x) => n + x.count, 0)).toBe(19);
   });
-
-  it("gives Pueblo's settings-table deltas against the league average", () => {
-    const pueblo = cricket.find((t) => t.id === PUEBLO_ID)!;
-    expect(parkDelta(pueblo.config!, s.ranges!)).toEqual({
-      leftField: 5,
-      centerField: 5,
-      rightField: -127,
-      wallHeight: -9,
-      basepathLength: 10,
-      foulTerritoryLine: 2,
-      lighting: 4553,
-    });
-  });
 });
 
 describe("summarizeParks: Greater league (Clover, 8 teams)", () => {
@@ -66,16 +50,6 @@ describe("summarizeParks: Greater league (Clover, 8 teams)", () => {
 
   it("collapses a single-value range to min = avg = max", () => {
     expect(s.ranges!.leftField).toEqual({ min: 330, avg: 330, max: 330 });
-  });
-
-  it("shows the third card's tie and lists the surfaces that didn't fit", () => {
-    const { top, alsoTied } = topSurfaces(s.surfaces);
-    expect(top.map((x) => [x.name, x.label])).toEqual([
-      ["Grass", "#1"],
-      ["Mud", "T-2"],
-      ["Sand", "T-2"],
-    ]);
-    expect(alsoTied.map((x) => x.name)).toEqual(["Tall Grass", "Turf"]);
   });
 });
 
@@ -111,7 +85,7 @@ describe("summarizeParks: edge cases", () => {
   });
 });
 
-describe("rankSurfaces / topSurfaces", () => {
+describe("rankSurfaces", () => {
   it("uses competition ranks (1, 2, 2, 4)", () => {
     const ranked = rankSurfaces(new Map([["Ice", 2], ["Mud", 3], ["Grass", 5], ["Clay", 3]]));
     expect(ranked.map((x) => [x.name, x.rank, x.label])).toEqual([
@@ -120,12 +94,6 @@ describe("rankSurfaces / topSurfaces", () => {
       ["Mud", 2, "T-2"],
       ["Ice", 4, "#4"],
     ]);
-  });
-
-  it("returns fewer than three cards without tie notes", () => {
-    const { top, alsoTied } = topSurfaces(rankSurfaces(new Map([["Grass", 1]])));
-    expect(top).toHaveLength(1);
-    expect(alsoTied).toEqual([]);
   });
 });
 

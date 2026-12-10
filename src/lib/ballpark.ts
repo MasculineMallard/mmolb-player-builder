@@ -89,14 +89,6 @@ export function rankSurfaces(counts: Map<string, number>): RankedSurface[] {
   });
 }
 
-/** The three surface cards, plus any surfaces tied with the third card that didn't fit. */
-export function topSurfaces(ranked: RankedSurface[]): { top: RankedSurface[]; alsoTied: RankedSurface[] } {
-  const top = ranked.slice(0, 3);
-  if (top.length < 3) return { top, alsoTied: [] };
-  const cutoff = top[2].count;
-  return { top, alsoTied: ranked.slice(3).filter((s) => s.count === cutoff) };
-}
-
 export function summarizeParks(teams: BallparkTeam[]): ParkSummary {
   const configs = teams.flatMap((t) => (t.config ? [t.config] : []));
 
@@ -122,11 +114,4 @@ export function summarizeParks(teams: BallparkTeam[]): ParkSummary {
     surfaces: rankSurfaces(surfaceCounts),
     ranges,
   };
-}
-
-/** Whole-number difference from the league average, as the settings table shows it. */
-export function parkDelta(park: ParkConfig, ranges: Record<SettingKey, Range>): Record<SettingKey, number> {
-  const delta = {} as Record<SettingKey, number>;
-  for (const key of SETTING_KEYS) delta[key] = Math.round(park[key]) - Math.round(ranges[key].avg);
-  return delta;
 }

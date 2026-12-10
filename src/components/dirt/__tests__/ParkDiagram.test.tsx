@@ -25,13 +25,14 @@ describe("ParkDiagram", () => {
     expect(svg.getAttribute("viewBox")).toMatch(/^-372 -\d+ 744 \d+$/);
     expect(container.querySelector("[data-chip='RF']")?.textContent).toBe("RF200");
     expect(screen.getByText("Tall Grass")).toBeTruthy();
-    expect(container.querySelector("[data-testid='fence-line']")?.getAttribute("stroke-dasharray")).toBeNull();
+    expect(container.querySelector("[data-testid='fence-line']")?.getAttribute("d")?.match(/M/g)).toHaveLength(1);
+    expect(container.querySelectorAll("[data-testid='outfield-circle']")).toHaveLength(3);
   });
 
   it("labels the default park and dashes its gold lines", () => {
     const { container } = render(<ParkDiagram config={PROBABLE_DEFAULT} isDefault />);
     expect(screen.getByText("Probable default park")).toBeTruthy();
-    expect(container.querySelector("[data-testid='fence-line']")?.getAttribute("stroke-dasharray")).toBe("7 5");
+    expect(container.querySelector("[data-testid='fence-line']")?.getAttribute("d")?.match(/M/g)?.length).toBeGreaterThan(10);
   });
 
   it("gives each drawing its own pattern and clip ids", () => {

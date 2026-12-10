@@ -307,44 +307,135 @@ export interface OutfieldCircle {
   cx: number;
   cy: number;
   r: number;
+  /** Half-length of the four edge ticks (0 on phones, where the circles are plain). */
+  tick: number;
+  /** Centre cross plus four ticks (top, right, bottom, left), each centred on the circle and square to it. */
   crossPath: string;
 }
 
-/** Everything the SVG needs, as numbers and path strings (same maths as the mockup's drawPark). */
+function lerpPoint(a: Point, b: Point, t: number): Point {
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+}
+
+/** Points on a circle; angles in SVG terms (0 = +x, increasing clockwise on screen). */
+export function arcPoints(cx: number, cy: number, r: number, fromRad: number, toRad: number, steps: number): Point[] {
+  const pts: Point[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = fromRad + ((toRad - fromRad) * i) / steps;
+    pts.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
+  }
+  return pts;
+}
+
+/**
+ * A dashed polyline drawn as separate solid subpaths. The dash and gap are stretched a little so
+ * the line always starts and ends on a dash, so a dashed line never stops short of what it meets.
+ */
+export function dashPolyline(pts: Point[], dash: number, gap: number): string {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  const total = cum[cum.length - 1];
+  if (!(total > 0)) return "";
+  const n = Math.max(1, Math.round((total + gap) / (dash + gap)));
+  const scale = total / (n * dash + (n - 1) * gap);
+  const d = dash * scale;
+  const g = gap * scale;
+
+  const pointAt = (s: number): Point => {
+    for (let i = 1; i < pts.length; i++) {
+      if (s <= cum[i] || i === pts.length - 1) {
+        const len = cum[i] - cum[i - 1];
+        return len > 0 ? lerpPoint(pts[i - 1], pts[i], clamp((s - cum[i - 1]) / len, 0, 1)) : pts[i];
+      }
+    }
+    return pts[pts.length - 1];
+  };
+
+  let out = "";
+  for (let j = 0; j < n; j++) {
+    const s0 = j * (d + g);
+    const s1 = j === n - 1 ? total : s0 + d;
+    const p0 = pointAt(s0);
+    out += `M${fmt(p0.x)} ${fmt(p0.y)}`;
+    for (let i = 1; i < pts.length - 1; i++) if (cum[i] > s0 && cum[i] < s1) out += `L${fmt(pts[i].x)} ${fmt(pts[i].y)}`;
+    const p1 = pointAt(s1);
+    out += `L${fmt(p1.x)} ${fmt(p1.y)}`;
+  }
+  return out;
+}
+
+function distToSegment(p: Point, a: Point, b: Point): number {
+  const vx = b.x - a.x;
+  const vy = b.y - a.y;
+  const len2 = vx * vx + vy * vy;
+  const t = len2 > 0 ? clamp(((p.x - a.x) * vx + (p.y - a.y) * vy) / len2, 0, 1) : 0;
+  return Math.hypot(p.x - (a.x + vx * t), p.y - (a.y + vy * t));
+}
+
+export function distToPolyline(p: Point, pts: Point[]): number {
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) best = Math.min(best, distToSegment(p, pts[i - 1], pts[i]));
+  return best;
+}
+
+/** Distance from home, along angle `ang` (0 = straight-away CF), to a circle centred at (0, cy) with cy < 0. */
+export function reachToCircle(ang: number, cy: number, r: number): number {
+  const s = Math.sin(ang) * cy;
+  return Math.cos(ang) * -cy + Math.sqrt(Math.max(0, r * r - s * s));
+}
+
+/** Dash patterns in CSS px (converted to feet at the stage's scale). */
+const DASH = { guide: [4, 5], gold: [7, 5], minor: [5, 4] } as const;
+
+/** Everything the SVG needs, as numbers and path strings. */
 export function buildParkDrawing(config: Partial<ParkConfig> | null | undefined, opts: ParkLayoutOptions = {}) {
   const g = computeParkGeometry(config, opts);
   const colors = computeLightingColors(g.lighting);
-  const { halfWidth, topY, bottomY, viewH, cf, lf, rf, foulFt, basepath, fencePts, wallOuterPts } = g;
+  const { halfWidth, topY, bottomY, viewH, cf, lf, rf, foulFt, basepath, fencePts, wallOuterPts, isDefault } = g;
   const { lfPole, rfPole, lfWallOuter, rfWallOuter } = g;
   const lastIdx = fencePts.length - 1;
+  const px = (n: number) => n / g.pxPerFt;
+  const dashed = (pts: Point[], pattern: readonly [number, number]) => dashPolyline(pts, px(pattern[0]), px(pattern[1]));
+  const line = (pts: Point[], pattern: readonly [number, number]) => (isDefault ? dashed(pts, pattern) : ptsToLinePath(pts));
+  const tickHalf = px(5);
+  const home: Point = { x: 0, y: 0 };
 
   const fairPath = `M0 0L${fmt(lfPole.x)} ${fmt(lfPole.y)}${ptsToLinePath(fencePts).replace(/^M[^L]+/, "")}L0 0Z`;
 
   let wallPoly = `${ptsToLinePath(fencePts)}L${fmt(wallOuterPts[lastIdx].x)} ${fmt(wallOuterPts[lastIdx].y)}`;
   for (let i = lastIdx - 1; i >= 0; i--) wallPoly += `L${fmt(wallOuterPts[i].x)} ${fmt(wallOuterPts[i].y)}`;
   wallPoly += "Z";
-  const fenceLinePath = ptsToLinePath(fencePts);
+  const fenceLinePath = line(fencePts, DASH.gold);
   const wallOuterLinePath = ptsToLinePath(wallOuterPts);
 
   // Foul ground: foulFt out from both foul lines, joined behind home by an arc of radius foulFt.
   const d = foulFt * SQRT1_2;
-  const standsCore =
+  const foulBandPath =
     `M${fmt(lfPole.x)} ${fmt(lfPole.y)}` +
     `L${fmt(lfPole.x - d)} ${fmt(lfPole.y + d)}` +
     `L${fmt(-d)} ${fmt(d)}` +
     `A${fmt(foulFt)} ${fmt(foulFt)} 0 0 0 ${fmt(d)} ${fmt(d)}` +
     `L${fmt(rfPole.x + d)} ${fmt(rfPole.y + d)}` +
-    `L${fmt(rfPole.x)} ${fmt(rfPole.y)}`;
-  const foulBandPath = `${standsCore}L0 0Z`;
-  const foulStandsPath = standsCore;
+    `L${fmt(rfPole.x)} ${fmt(rfPole.y)}L0 0Z`;
+  const standsPts: Point[] = [
+    lfPole,
+    { x: lfPole.x - d, y: lfPole.y + d },
+    ...arcPoints(0, 0, foulFt, (3 * Math.PI) / 4, Math.PI / 4, 32),
+    { x: rfPole.x + d, y: rfPole.y + d },
+    rfPole,
+  ];
+  const foulStandsPath = line(standsPts, DASH.minor);
 
+  // Dashed guide 10 ft outside the stands, running off the frame at both ends.
   const guideFt = foulFt + 10;
   const gd = guideFt * SQRT1_2;
-  const foulGuidePath =
-    `M${fmt(lfPole.x - gd)} ${fmt(lfPole.y + gd)}` +
-    `L${fmt(-gd)} ${fmt(gd)}` +
-    `A${fmt(guideFt)} ${fmt(guideFt)} 0 0 0 ${fmt(gd)} ${fmt(gd)}` +
-    `L${fmt(rfPole.x + gd)} ${fmt(rfPole.y + gd)}`;
+  const guideRun = (Math.max(halfWidth, -topY) + 40) * SQRT2;
+  const guidePts: Point[] = [
+    { x: -gd - guideRun * SQRT1_2, y: gd - guideRun * SQRT1_2 },
+    ...arcPoints(0, 0, guideFt, (3 * Math.PI) / 4, Math.PI / 4, 32),
+    { x: gd + guideRun * SQRT1_2, y: gd - guideRun * SQRT1_2 },
+  ];
+  const foulGuidePath = dashed(guidePts, DASH.guide);
 
   // Infield scales with the basepath length.
   const step = basepath * SQRT1_2;
@@ -354,6 +445,15 @@ export function buildParkDrawing(config: Partial<ParkConfig> | null | undefined,
   const moundY = -0.672 * basepath;
   const moundR = 9;
   const infieldArcR = 1.056 * basepath;
+  const infieldReach = (ang: number) => reachToCircle(ang, moundY, infieldArcR);
+
+  // The infield grass line runs from foul line to foul line.
+  const ifLf = polarPoint(infieldReach(-Math.PI / 4), -Math.PI / 4);
+  const ifRf = polarPoint(infieldReach(Math.PI / 4), Math.PI / 4);
+  const infieldArcPath = line(
+    arcPoints(0, moundY, infieldArcR, Math.atan2(ifLf.y - moundY, ifLf.x), Math.atan2(ifRf.y - moundY, ifRf.x), 64),
+    DASH.gold,
+  );
 
   const baseHalfDiag = clamp(Math.max(3.5, 4 / g.pxPerFt), 3.5, 8);
   const diamondBag = (pt: Point) =>
@@ -366,6 +466,9 @@ export function buildParkDrawing(config: Partial<ParkConfig> | null | undefined,
   const homePlatePath =
     `M0 ${fmt(hp * 0.96)}L${fmt(hp * 0.84)} ${fmt(hp * 0.1)}L${fmt(hp * 0.84)} ${fmt(-hp * 0.78)}` +
     `L${fmt(-hp * 0.84)} ${fmt(-hp * 0.78)}L${fmt(-hp * 0.84)} ${fmt(hp * 0.1)}Z`;
+  const homeR = 13;
+  // Batter's boxes sit over the foul lines (the chalk stops at the box); too small to read on phones.
+  const batterBoxes = g.pxPerFt >= 1 ? [{ x: -8.2, y: -3, w: 4, h: 6 }, { x: 4.2, y: -3, w: 4, h: 6 }] : [];
 
   // Foul-line extensions past the fence to the frame edge.
   const extRadius = (Math.max(halfWidth, -topY) + 20) / SQRT1_2;
@@ -378,79 +481,114 @@ export function buildParkDrawing(config: Partial<ParkConfig> | null | undefined,
     wallOuterLinePath +
     `M${fmt(lfPole.x)} ${fmt(lfPole.y)}L${fmt(lfWallOuter.x)} ${fmt(lfWallOuter.y)}` +
     `M${fmt(rfPole.x)} ${fmt(rfPole.y)}L${fmt(rfWallOuter.x)} ${fmt(rfWallOuter.y)}`;
-  const foulLinesPath = `M0 0L${fmt(lfPole.x)} ${fmt(lfPole.y)}M0 0L${fmt(rfPole.x)} ${fmt(rfPole.y)}`;
+  const foulLinesPath = line([home, lfPole], DASH.gold) + line([home, rfPole], DASH.gold);
 
-  // POP outfield position circles at -28/0/+28 deg, 72% of fence radius.
-  const outfieldCircles: OutfieldCircle[] = [-28, 0, 28].map((deg) => {
-    const ctr = polarPoint(0.72 * fenceRadiusAt(deg / 45, lf, cf, rf), deg * DEG_TO_RAD);
-    const cx = fmt(ctr.x);
-    const cy = fmt(ctr.y);
-    const r = 26;
-    const cross = 3.8;
-    const tick = 4.5;
-    const crossPath =
-      `M${fmt(ctr.x - cross)} ${cy}H${fmt(ctr.x + cross)}` +
-      `M${cx} ${fmt(ctr.y - cross)}V${fmt(ctr.y + cross)}` +
-      `M${cx} ${fmt(ctr.y - r)}V${fmt(ctr.y - r - tick)}` +
-      `M${fmt(ctr.x + r)} ${cy}H${fmt(ctr.x + r + tick)}` +
-      `M${cx} ${fmt(ctr.y + r)}V${fmt(ctr.y + r + tick)}` +
-      `M${fmt(ctr.x - r)} ${cy}H${fmt(ctr.x - r - tick)}`;
-    return { cx, cy, r, crossPath };
-  });
-
+  // Outfield: a dashed arc from foul line to foul line, 68% of the way from the infield grass line
+  // to the fence, and the three outfielder circles between the grass line and that arc.
+  const fenceAt = (ang: number) => fenceRadiusAt(ang / (Math.PI / 4), lf, cf, rf);
+  const arcRadiusAt = (ang: number) => {
+    const inner = infieldReach(ang);
+    return inner + 0.68 * (fenceAt(ang) - inner);
+  };
   const arcPts: Point[] = [];
-  for (let i = 0; i <= 48; i++) {
-    const deg = -40 + (80 * i) / 48;
-    arcPts.push(polarPoint(0.8 * fenceRadiusAt(deg / 45, lf, cf, rf), deg * DEG_TO_RAD));
+  for (let i = 0; i <= 72; i++) {
+    const ang = -Math.PI / 4 + (Math.PI / 2) * (i / 72);
+    arcPts.push(polarPoint(arcRadiusAt(ang), ang));
   }
-  const outfieldArcPath = ptsToLinePath(arcPts);
-  let outfieldArcTicks = "";
-  for (const deg of [-40, 40]) {
-    const base = 0.8 * fenceRadiusAt(deg / 45, lf, cf, rf);
-    const p1 = polarPoint(base - 3.5, deg * DEG_TO_RAD);
-    const p2 = polarPoint(base + 3.5, deg * DEG_TO_RAD);
-    outfieldArcTicks += `M${fmt(p1.x)} ${fmt(p1.y)}L${fmt(p2.x)} ${fmt(p2.y)}`;
+  const outfieldArcPath = dashed(arcPts, DASH.guide);
+
+  // Circles keep 12 px (8 on phones) between their ticks and any other line, so nothing reads as
+  // a near miss; phones drop the edge ticks.
+  const circTick = g.pxPerFt >= 1 ? px(4) : 0;
+  const clearFt = px(g.pxPerFt >= 1 ? 12 : 8) + circTick;
+  const minCircleR = Math.max(12, px(8));
+  const outfieldCircles: OutfieldCircle[] = [];
+  for (const deg of [-28, 0, 28]) {
+    const ang = deg * DEG_TO_RAD;
+    const inner = infieldReach(ang);
+    const arcR = arcRadiusAt(ang);
+    const r = Math.min(26, (arcR - inner - 2 * clearFt) / 2);
+    if (r < minCircleR) continue;
+    const dist = clamp(inner + 0.55 * (fenceAt(ang) - inner), inner + clearFt + r, arcR - clearFt - r);
+    const ctr = polarPoint(dist, ang);
+    // Keep the circle and its ticks clear of every line around it, not just along its own angle.
+    const room = Math.min(
+      distToPolyline(ctr, arcPts),
+      distToPolyline(ctr, fencePts),
+      Math.abs(Math.hypot(ctr.x, ctr.y - moundY) - infieldArcR),
+      Math.abs(ctr.x - ctr.y) * SQRT1_2,
+      Math.abs(ctr.x + ctr.y) * SQRT1_2,
+    );
+    const rr = Math.min(r, room - clearFt);
+    if (rr < minCircleR) continue;
+    const cross = px(4);
+    const tick = Math.min(circTick, rr * 0.4);
+    const h = (x: number, y: number, half: number) => `M${fmt(x - half)} ${fmt(y)}H${fmt(x + half)}`;
+    const v = (x: number, y: number, half: number) => `M${fmt(x)} ${fmt(y - half)}V${fmt(y + half)}`;
+    let crossPath = h(ctr.x, ctr.y, cross) + v(ctr.x, ctr.y, cross);
+    if (tick > 0) {
+      crossPath += v(ctr.x, ctr.y - rr, tick) + h(ctr.x + rr, ctr.y, tick) + v(ctr.x, ctr.y + rr, tick) + h(ctr.x - rr, ctr.y, tick);
+    }
+    outfieldCircles.push({ cx: fmt(ctr.x), cy: fmt(ctr.y), r: fmt(rr), tick, crossPath });
   }
 
-  // Faint frame decor (rulers + bottom corner arcs), kept clear of fair and foul ground.
+  // Centre line: home circle to mound, mound to the CF circle's inner tick, its outer tick to the fence.
+  const cfCircle = outfieldCircles.find((c) => c.cx === 0);
+  const centreStops: Array<[number, number]> = [[homeR, -moundY - moundR]];
+  if (cfCircle) {
+    const dist = -cfCircle.cy;
+    centreStops.push([-moundY + moundR, dist - cfCircle.r - cfCircle.tick], [dist + cfCircle.r + cfCircle.tick, cf]);
+  } else {
+    centreStops.push([-moundY + moundR, cf]);
+  }
+  const centreLinePath = centreStops
+    .filter(([a, b]) => b - a > 1)
+    .map(([a, b]) => dashed([{ x: 0, y: -a }, { x: 0, y: -b }], DASH.guide))
+    .join("");
+
+  // Faint frame decor: two rulers (ticks square to the line, the bottom end running off the frame)
+  // and two corner arcs that leave a ruler exactly at a tick. All of it stays clear of the foul guide.
   const decorPaths: string[] = [];
-  const rulerInset = 18;
-  const safeDiag = (foulFt + 18) * SQRT2;
-  const leftRulerX = -halfWidth + rulerInset;
-  const rightRulerX = halfWidth - rulerInset;
-  const rulerTop = Math.max(topY + viewH * 0.52, leftRulerX + safeDiag);
-  const rulerBot = bottomY - 10;
-  if (rulerBot - rulerTop >= 48) {
-    const span = rulerBot - rulerTop;
-    const ticks = [rulerTop + span * 0.18, rulerTop + span * 0.5, rulerTop + span * 0.84];
-    const tk = 5;
+  const rulerX = -halfWidth + 18;
+  const decorClear = px(24);
+  const guideRise = guideFt * SQRT2;
+  const rulerTop = Math.max(topY + viewH * 0.52, rulerX + guideRise + decorClear * SQRT2);
+  const span = bottomY - rulerTop;
+  if (span >= Math.max(48, px(80))) {
+    const marks = [rulerTop, rulerTop + span * 0.34, rulerTop + span * 0.68];
     let ruler = "";
-    for (const x of [leftRulerX, rightRulerX]) {
-      ruler += `M${fmt(x)} ${fmt(rulerTop)}V${fmt(rulerBot)}`;
-      for (const t of ticks) ruler += `M${fmt(x - tk)} ${fmt(t)}H${fmt(x + tk)}`;
+    for (const x of [rulerX, -rulerX]) {
+      ruler += `M${fmt(x)} ${fmt(rulerTop)}V${fmt(bottomY + 2)}`;
+      for (const y of marks) ruler += `M${fmt(x - tickHalf)} ${fmt(y)}H${fmt(x + tickHalf)}`;
     }
     decorPaths.push(ruler);
 
-    const arcCxL = -halfWidth - 6;
-    const arcCy = bottomY + 16;
-    const distToSafe = (arcCy - arcCxL - safeDiag) / SQRT2;
-    const maxCornerR = Math.min(halfWidth <= 300 ? 116 : 148, distToSafe - 14, arcCy - (rulerTop + 14));
-    const arcStartXOffset = leftRulerX + 5 - arcCxL;
-    if (maxCornerR >= 55 && maxCornerR > arcStartXOffset + 12) {
-      const arcStartY = arcCy - Math.sqrt(maxCornerR * maxCornerR - arcStartXOffset * arcStartXOffset);
-      const dyBottom = arcCy - bottomY;
-      const arcEndXOff = Math.sqrt(maxCornerR * maxCornerR - dyBottom * dyBottom);
-      const lxStart = leftRulerX + 5;
-      const lxEnd = arcCxL + arcEndXOff;
-      const tickY = bottomY - Math.min(34, (bottomY - arcStartY) * 0.28);
-      const dyTick = arcCy - tickY;
-      const lTickX = arcCxL + Math.sqrt(Math.max(0, maxCornerR * maxCornerR - dyTick * dyTick));
+    const cx = -halfWidth - 6;
+    const cy = bottomY + 16;
+    const guideDist = (cy - cx - guideRise) / SQRT2;
+    const maxR = Math.min(halfWidth <= 300 ? 116 : 148, guideDist - decorClear);
+    // On wide stages the surface chip covers the bottom-left corner, so the arc lands right of it.
+    const minR = 6 + px(130);
+    const dx = rulerX - cx;
+    for (const ys of [marks[1], marks[2]]) {
+      const R = Math.hypot(dx, cy - ys);
+      if (R > maxR || R < minR) continue;
+      const exitY = bottomY + 2;
+      const endX = cx + Math.sqrt(R * R - (cy - exitY) * (cy - exitY));
+      const a0 = Math.atan2(ys - cy, dx);
+      const a1 = Math.atan2(exitY - cy, endX - cx);
+      const am = a0 + (a1 - a0) * 0.6;
+      const u = { x: Math.cos(am), y: Math.sin(am) };
+      const t = { x: cx + R * u.x, y: cy + R * u.y };
+      const tick = (sx: number) =>
+        `M${fmt(sx * (t.x - u.x * tickHalf))} ${fmt(t.y - u.y * tickHalf)}L${fmt(sx * (t.x + u.x * tickHalf))} ${fmt(t.y + u.y * tickHalf)}`;
       decorPaths.push(
-        `M${fmt(lxStart)} ${fmt(arcStartY)}A${fmt(maxCornerR)} ${fmt(maxCornerR)} 0 0 1 ${fmt(lxEnd)} ${fmt(bottomY)}` +
-          `M${fmt(lTickX - 4.5)} ${fmt(tickY)}H${fmt(lTickX + 4.5)}` +
-          `M${fmt(-lxStart)} ${fmt(arcStartY)}A${fmt(maxCornerR)} ${fmt(maxCornerR)} 0 0 0 ${fmt(-lxEnd)} ${fmt(bottomY)}` +
-          `M${fmt(-lTickX - 4.5)} ${fmt(tickY)}H${fmt(-lTickX + 4.5)}`,
+        `M${fmt(rulerX)} ${fmt(ys)}A${fmt(R)} ${fmt(R)} 0 0 1 ${fmt(endX)} ${fmt(exitY)}` +
+          tick(1) +
+          `M${fmt(-rulerX)} ${fmt(ys)}A${fmt(R)} ${fmt(R)} 0 0 0 ${fmt(-endX)} ${fmt(exitY)}` +
+          tick(-1),
       );
+      break;
     }
   }
 
@@ -472,12 +610,15 @@ export function buildParkDrawing(config: Partial<ParkConfig> | null | undefined,
     basepathPath,
     basesPath,
     homePlatePath,
+    homeR,
+    batterBoxes,
     moundY: fmt(moundY),
     moundR,
     infieldArcR: fmt(infieldArcR),
+    infieldArcPath,
     outfieldCircles,
     outfieldArcPath,
-    outfieldArcTicks,
+    centreLinePath,
     decorPaths,
     glow,
     ofHatchOpacity: fmtAlpha((g.isDefault ? 0.28 : 0.4) * colors.hatchScale),

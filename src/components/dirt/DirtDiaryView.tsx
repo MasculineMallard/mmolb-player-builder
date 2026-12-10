@@ -2,13 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { BallparkTeam, LiveBallpark, ParkConfig, ParkSummary, SettingKey } from "@/lib/ballpark";
-import { topSurfaces } from "@/lib/ballpark";
+import type { BallparkTeam, LiveBallpark } from "@/lib/ballpark";
 import type { BallparkLeague, BallparksPayload } from "@/lib/ballpark-data";
 import { BASE_PATH } from "@/lib/constants";
-import { LeagueRanges, DIRT_SETTINGS, formatSetting } from "./LeagueRanges";
+import { LeagueRanges } from "./LeagueRanges";
 import { ParkDiagram } from "./ParkDiagram";
-import { SurfaceSwatch } from "./SurfaceHatch";
+import { SurfaceBricks } from "./SurfaceBricks";
 import { WeatherReport, type RelicState } from "./WeatherReport";
 import s from "./dirt-diary.module.css";
 
@@ -30,12 +29,6 @@ export function formatAsOf(asOf: string | null): string {
   return `Data as of ${MONTHS[parseInt(m[2], 10) - 1] ?? m[2]} ${parseInt(m[3], 10)}, ${m[4]}:${m[5]} UTC`;
 }
 
-function formatDelta(val: number, avg: number, key: SettingKey, unit: string): { text: string; cls: string } {
-  const diff = Math.round(val) - Math.round(avg);
-  if (diff === 0) return { text: `0 ${unit}`, cls: "is-zero" };
-  return { text: `${diff > 0 ? "+" : "-"}${formatSetting(Math.abs(diff), key)} ${unit}`, cls: diff > 0 ? "is-pos" : "is-neg" };
-}
-
 function splitTeams(teams: BallparkTeam[]): { custom: BallparkTeam[]; def: BallparkTeam[] } {
   const byName = (a: BallparkTeam, b: BallparkTeam) => fullTeamName(a).localeCompare(fullTeamName(b));
   return {
@@ -50,103 +43,6 @@ function defaultTeamId(league: BallparkLeague): string | null {
   }
   const { custom, def } = splitTeams(league.teams);
   return custom[0]?.id ?? def[0]?.id ?? null;
-}
-
-function TopSurfaces({ summary }: { summary: ParkSummary }) {
-  const { top, alsoTied } = topSurfaces(summary.surfaces);
-  if (top.length === 0) return <p className={s["status-line"]}>No customized parks in this league yet.</p>;
-  return (
-    <div>
-      <div className={s["surface-grid"]} data-count={top.length}>
-        {top.map((item) => (
-          <article key={item.name} className={s["surface-card"]}>
-            <div className={s["surface-swatch-wrap"]}>
-              <SurfaceSwatch surface={item.name} />
-              <span className={`${s["surface-rank"]} ${item.tied ? s["is-tied"] : ""}`}>{item.label}</span>
-            </div>
-            <div className={s["surface-card-body"]}>
-              <div className={s["surface-name"]}>{item.name}</div>
-              <div className={s["surface-count"]}>
-                <strong>{item.count}</strong> {item.count === 1 ? "park" : "parks"}
-              </div>
-            </div>
-          </article>
-        ))}
-      </div>
-      {alsoTied.length > 0 && (
-        <p className={s["surface-tie-note"]}>
-          +{alsoTied.length} more {alsoTied.length === 1 ? "surface" : "surfaces"} tied at {top[2].count}:{" "}
-          {alsoTied.map((x) => x.name).join(", ")}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function SettingsTable({ park, isDefault, ranges }: { park: ParkConfig; isDefault: boolean; ranges: ParkSummary["ranges"] }) {
-  const parkRowLabel = isDefault ? "Probable default" : "This park";
-  const rows = DIRT_SETTINGS.map((st) => {
-    const val = park[st.key];
-    const avg = ranges ? ranges[st.key].avg : val;
-    return {
-      ...st,
-      valText: `${formatSetting(val, st.key)} ${st.unit}`,
-      avgText: `${formatSetting(avg, st.key)} ${st.unit}`,
-      delta: formatDelta(val, avg, st.key, st.unit),
-    };
-  });
-  const def = isDefault ? s["is-default"] : "";
-
-  return (
-    <div className={s["settings-region"]}>
-      <div className={`${s["table-wrap"]} ${s["table-wrap-wide"]}`}>
-        <table className={`${s["settings-table"]} ${s["settings-table-wide"]}`}>
-          <thead>
-            <tr>
-              <th scope="col" className={s["col-label"]}><span className="sr-only">Row</span></th>
-              {rows.map((r) => <th key={r.key} scope="col">{r.label}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            <tr className={`${s["row-park"]} ${def}`}>
-              <th scope="row" className={s["row-label"]}>{parkRowLabel}</th>
-              {rows.map((r) => <td key={r.key} className={s["val-cell"]}>{r.valText}</td>)}
-            </tr>
-            <tr>
-              <th scope="row" className={s["row-label"]}>League avg</th>
-              {rows.map((r) => <td key={r.key} className={s["avg-cell"]}>{r.avgText}</td>)}
-            </tr>
-            <tr>
-              <th scope="row" className={s["row-label"]}>+/-</th>
-              {rows.map((r) => <td key={r.key} className={`${s["delta-cell"]} ${s[r.delta.cls]}`}>{r.delta.text}</td>)}
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div className={`${s["table-wrap"]} ${s["table-wrap-narrow"]}`}>
-        <table className={`${s["settings-table"]} ${s["settings-table-narrow"]}`}>
-          <thead>
-            <tr>
-              <th scope="col">Setting</th>
-              <th scope="col">{parkRowLabel}</th>
-              <th scope="col">League avg</th>
-              <th scope="col">+/-</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.key} className={def}>
-                <td>{r.label}</td>
-                <td className={s["val-cell"]}>{r.valText}</td>
-                <td className={s["avg-cell"]}>{r.avgText}</td>
-                <td className={`${s["delta-cell"]} ${s[r.delta.cls]}`}>{r.delta.text}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
 }
 
 export function DirtDiaryView() {
@@ -219,10 +115,8 @@ export function DirtDiaryView() {
 
   const header = (
     <div className={s["title-row"]}>
-      <div className={s["title-block"]}>
-        <h1 className={s["page-title"]}>Debonair DIRT Diary</h1>
-        <p className={s["page-subtitle"]}>Dimensions, Illumination, Relics &amp; Terrain for every ballpark in the league.</p>
-      </div>
+      <h1 className="sr-only">Debonair DIRT Diary</h1>
+      <p className={s["page-lead"]}>Dimensions, Illumination, Relics &amp; Terrain for every ballpark</p>
       <div className={s["title-controls"]}>
         <div className={s["select-group"]}>
           <label htmlFor="league-select" className={s["select-label"]}>League</label>
@@ -291,20 +185,6 @@ export function DirtDiaryView() {
     <div className={s.root}>
       {header}
 
-      <div className={s["summary-bar"]} aria-live="polite" data-testid="league-summary">
-        <span className={s["summary-lead"]}>
-          <span className={s["summary-num"]}>{sum.customized}</span> of <span className={s["summary-num"]}>{sum.active}</span> active parks customized
-        </span>
-        <span className={s["summary-quiet"]}>Averages and ranges use customized parks only.</span>
-      </div>
-
-      <section className={s.card} aria-labelledby="top-surfaces-heading">
-        <div className={s["card-header"]}>
-          <h2 id="top-surfaces-heading" className={s["card-heading"]}>Top surfaces</h2>
-        </div>
-        <TopSurfaces summary={sum} />
-      </section>
-
       <section className={s.card} aria-labelledby="league-ranges-heading">
         <div className={s["card-header"]}>
           <h2 id="league-ranges-heading" className={s["card-heading"]}>League ranges</h2>
@@ -355,7 +235,7 @@ export function DirtDiaryView() {
               <span className={s["team-sub-name"]}>{fullTeamName(team)}</span>
             </div>
             <ParkDiagram config={park} isDefault={isDefault} />
-            <SettingsTable park={park} isDefault={isDefault} ranges={sum.ranges} />
+            <SurfaceBricks surfaces={sum.surfaces} leagueName={league.name} />
           </>
         ) : (
           <p className={s["status-line"]}>No team in this league has played a game this season.</p>

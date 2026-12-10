@@ -57,20 +57,35 @@ afterEach(() => {
 });
 
 describe("DirtDiaryView", () => {
-  it("opens on Cricket and Pueblo, and switching leagues changes the counts", async () => {
+  it("opens on Cricket and Pueblo, and switching leagues switches the parks", async () => {
     render(<DirtDiaryView />);
-    const summary = await screen.findByTestId("league-summary");
-    expect(summary.textContent).toContain("19 of 23 active parks customized");
-    expect(screen.getByRole("heading", { level: 2, name: "State Fairgrounds" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 2, name: "State Fairgrounds" })).toBeTruthy();
+    expect(screen.getByText("Dimensions, Illumination, Relics & Terrain for every ballpark")).toBeTruthy();
     expect(screen.getByText("Data as of Dec 8, 06:26 UTC")).toBeTruthy();
+    expect(screen.queryByText(/active parks customized/)).toBeNull();
+    expect(screen.queryByText(/customized parks only/)).toBeNull();
     await waitFor(() => expect(window.location.search).toBe(`?league=${CRICKET}&team=${PUEBLO}`));
 
     fireEvent.change(screen.getByLabelText("Select league"), { target: { value: CLOVER } });
-    await waitFor(() => expect(screen.getByTestId("league-summary").textContent).toContain("8 of 8 active parks customized"));
     const teamSelect = screen.getByLabelText("Select team ballpark") as HTMLSelectElement;
-    expect(clover.map((t) => t.id)).toContain(teamSelect.value);
+    await waitFor(() => expect(clover.map((t) => t.id)).toContain(teamSelect.value));
     await waitFor(() => expect(window.location.search).toBe(`?league=${CLOVER}&team=${teamSelect.value}`));
-    expect(screen.getByText(/more surfaces tied at 1: Tall Grass, Turf/)).toBeTruthy();
+    const bricks = await screen.findByTestId("surface-bricks");
+    expect(bricks.textContent).toContain("Clover surfaces");
+    const rows = within(bricks).getAllByRole("listitem");
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual(
+      summarizeParks(clover).surfaces.map((x) => `${x.name}: ${x.count} ${x.count === 1 ? "park" : "parks"}`),
+    );
+    expect(bricks.querySelectorAll("svg")).toHaveLength(8);
+  });
+
+  it("shows the park's own number beside each range bar", async () => {
+    render(<DirtDiaryView />);
+    await screen.findByRole("heading", { level: 2, name: "State Fairgrounds" });
+    const pueblo = cricket.find((t) => t.id === PUEBLO)!.config!;
+    expect(within(screen.getByTestId("range-wallHeight")).getByText(String(pueblo.wallHeight))).toBeTruthy();
+    expect(within(screen.getByTestId("range-basepathLength")).getByText(String(pueblo.basepathLength))).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
   });
 
   it("shows a Greater relic's name and effect on hover and tap", async () => {

@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { PARK_PALETTE, surfaceSlug } from "@/lib/park-geometry";
+import { surfaceSlug } from "@/lib/park-geometry";
 
 const B1 = "#64a8f5";
 const B2 = "#99cbff";
@@ -161,18 +161,4 @@ export function HatchPattern({ surface, id }: { surface: string; id: string }) {
         </pattern>
       );
   }
-}
-
-/** Surface card swatch: outfield blue under the surface hatch. */
-export function SurfaceSwatch({ surface, width = 320, height = 68 }: { surface: string; width?: number; height?: number }) {
-  const patId = useSvgId("dirt-top");
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs>
-        <HatchPattern surface={surface} id={patId} />
-      </defs>
-      <rect width={width} height={height} fill={PARK_PALETTE.outfield} />
-      <rect width={width} height={height} fill={`url(#${patId})`} opacity="0.82" />
-    </svg>
-  );
 }
