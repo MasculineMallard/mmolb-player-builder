@@ -375,7 +375,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 1 auto;
   max-width: 100%;
   min-width: 0;
 }
@@ -388,12 +387,12 @@
   background-color: var(--secondary);
 }
 
-/* Team picker and wall toggle sit together on the right of the ballpark title. */
+/* Team picker and wall toggle sit together on the right of the ballpark title; wrapped, they stack left-aligned. */
 .ballpark-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 10px 16px;
   flex: 0 1 auto;
   min-width: 0;
