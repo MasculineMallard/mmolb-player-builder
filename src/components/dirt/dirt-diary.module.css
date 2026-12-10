@@ -3,8 +3,6 @@
 
 .root {
   --gold: #ffdc69;
-  --pos-blue: #60a5fa;
-  --neg-amber: #f59e0b;
   --border-soft: rgba(48, 54, 61, 0.7);
   --dd-radius: 10px;
   --card-radius: 14px;
@@ -297,13 +295,13 @@
   background: var(--foreground);
 }
 
-/* Park square: 10 px, positioned by markerLeft() so it never hangs past either end of the track. */
+/* Park square: the bar's own 8 px height, centred on trackPos(), which keeps it inside the track. */
 .dr-marker {
   position: absolute;
   top: 50%;
-  width: 10px;
-  height: 10px;
-  margin-top: -5px;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
   border-radius: 2px;
   background: var(--gold);
   box-shadow: 0 0 5px rgba(255, 220, 105, 0.5);
@@ -636,7 +634,7 @@
   position: absolute;
   z-index: 3;
   border-radius: 5px;
-  background: rgba(22, 27, 34, 0.95);
+  background: #161b22;
   border: 1px solid rgba(255, 255, 255, 0.25);
   pointer-events: none;
   line-height: 1.2;
@@ -756,6 +754,7 @@
     border-right: 0;
   }
   .park-chip-dist { padding: 2px 6px; gap: 4px; }
+  .brick { width: 30px; height: 18px; }
   .park-chip-label { font-size: 10px; }
   .park-chip-val { font-size: 13px; }
   .park-chip-surface {

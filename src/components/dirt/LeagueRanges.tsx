@@ -23,10 +23,16 @@ function pct(val: number, min: number, max: number): number {
   return p < 0 ? 0 : p > 100 ? 100 : p;
 }
 
-/** Keeps the whole park square inside the track, even at the game min or max. */
-const MARKER_PX = 10;
-function markerLeft(p: number): string {
-  return `calc(${p.toFixed(2)}% - ${((p / 100) * MARKER_PX).toFixed(2)}px)`;
+/**
+ * Every mark sits on one scale inset by half the park square (4 px) at each end, so the square
+ * stays inside the track at the game min or max and still lines up with the average ticks.
+ */
+export function trackPos(p: number): string {
+  return `calc(4px + (100% - 8px) * ${(p / 100).toFixed(4)})`;
+}
+
+function trackLen(p: number): string {
+  return `calc((100% - 8px) * ${(p / 100).toFixed(4)})`;
 }
 
 export interface LeagueRangesProps {
@@ -88,23 +94,23 @@ export function LeagueRanges({ game, league, park, isDefault, teamLabel }: Leagu
                 >
                   <div
                     className={`${s["dr-span"]} ${isPoint ? s["is-point"] : ""}`}
-                    style={{ left: `${leftPct.toFixed(2)}%`, width: `${isPoint ? 0 : (rightPct - leftPct).toFixed(2)}%` }}
+                    style={{ left: trackPos(leftPct), width: isPoint ? 0 : trackLen(rightPct - leftPct) }}
                     title={`League range: ${minStr} to ${maxStr} ${unit}`}
                   />
                   <div
                     className={s["dr-gavg"]}
-                    style={{ left: `${pct(g.avg, g.min, g.max).toFixed(2)}%` }}
+                    style={{ left: trackPos(pct(g.avg, g.min, g.max)) }}
                     title={`Game-wide avg: ${formatSetting(g.avg, key)} ${unit}`}
                   />
                   <div
                     className={s["dr-lavg"]}
-                    style={{ left: `${pct(l.avg, g.min, g.max).toFixed(2)}%` }}
+                    style={{ left: trackPos(pct(l.avg, g.min, g.max)) }}
                     title={`League avg: ${avgStr} ${unit}`}
                   />
                   {hasTeamVal && (
                     <div
                       className={`${s["dr-marker"]} ${isDefault ? s["is-default"] : ""}`}
-                      style={{ left: markerLeft(pct(teamVal, g.min, g.max)) }}
+                      style={{ left: trackPos(pct(teamVal, g.min, g.max)) }}
                       title={`${teamLabel}: ${teamValStr}`}
                       data-testid="park-marker"
                     />
@@ -113,7 +119,11 @@ export function LeagueRanges({ game, league, park, isDefault, teamLabel }: Leagu
                 <span className={`${s["dr-bound"]} ${s["dr-bound-max"]}`} title="Game-wide max">{gMaxStr}</span>
               </div>
               <div className={s["dr-nums"]}>
-                <span className={`${s["dr-num-park"]} ${isDefault ? s["is-default"] : ""}`} title={`${teamLabel}: ${teamValStr}`}>
+                <span
+                  className={`${s["dr-num-park"]} ${isDefault ? s["is-default"] : ""}`}
+                  title={`${teamLabel}: ${teamValStr}`}
+                  data-testid="park-value"
+                >
                   {hasTeamVal ? formatSetting(teamVal, key) : ""}
                 </span>
                 <span title="League min / avg / max">

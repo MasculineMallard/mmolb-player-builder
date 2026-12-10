@@ -6,6 +6,7 @@ import fixture from "@/lib/__tests__/__fixtures__/ballparks-cricket-clover-2026-
 import { PROBABLE_DEFAULT, summarizeParks, type BallparkTeam, type LiveBallpark } from "@/lib/ballpark";
 import type { BallparksPayload } from "@/lib/ballpark-data";
 import { DirtDiaryView, formatAsOf } from "../DirtDiaryView";
+import { trackPos } from "../LeagueRanges";
 
 const search = vi.hoisted(() => ({ value: "" }));
 vi.mock("next/navigation", () => ({
@@ -83,8 +84,13 @@ describe("DirtDiaryView", () => {
     render(<DirtDiaryView />);
     await screen.findByRole("heading", { level: 2, name: "State Fairgrounds" });
     const pueblo = cricket.find((t) => t.id === PUEBLO)!.config!;
-    expect(within(screen.getByTestId("range-wallHeight")).getByText(String(pueblo.wallHeight))).toBeTruthy();
-    expect(within(screen.getByTestId("range-basepathLength")).getByText(String(pueblo.basepathLength))).toBeTruthy();
+    expect(within(screen.getByTestId("range-wallHeight")).getByTestId("park-value").textContent).toBe(String(pueblo.wallHeight));
+    expect(within(screen.getByTestId("range-basepathLength")).getByTestId("park-value").textContent).toBe(String(pueblo.basepathLength));
+    // Every mark shares one scale inset by half the 8 px square, so the square never leaves the track.
+    expect(trackPos(0)).toBe("calc(4px + (100% - 8px) * 0.0000)");
+    expect(trackPos(100)).toBe("calc(4px + (100% - 8px) * 1.0000)");
+    const marker = within(screen.getByTestId("range-rightField")).getByTestId("park-marker");
+    expect(marker.getAttribute("style")).toMatch(/calc\(4px \+ .*100% - 8px/);
     expect(screen.queryByRole("table")).toBeNull();
   });
 

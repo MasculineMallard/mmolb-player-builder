@@ -22,7 +22,7 @@ describe("ParkDiagram", () => {
   it("renders Pueblo with its distance chips, surface and a labelled drawing", () => {
     const { container } = render(<ParkDiagram config={PUEBLO} isDefault={false} />);
     const svg = screen.getByRole("img", { name: /^Ballpark diagram: Tall Grass, LF 340 ft, CF 400 ft, RF 200 ft/ });
-    expect(svg.getAttribute("viewBox")).toMatch(/^-372 -\d+ 744 \d+$/);
+    expect(svg.getAttribute("viewBox")).toMatch(/^-382 -\d+ 764 \d+$/);
     expect(container.querySelector("[data-chip='RF']")?.textContent).toBe("RF200");
     expect(screen.getByText("Tall Grass")).toBeTruthy();
     expect(container.querySelector("[data-testid='fence-line']")?.getAttribute("d")?.match(/M/g)).toHaveLength(1);

@@ -15,6 +15,7 @@ describe("POP splash page", () => {
       "/batter",
       "/shop",
       "/pitcher-shop",
+      "/dirt",
     ]);
   });
 });

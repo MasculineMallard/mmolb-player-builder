@@ -2,9 +2,10 @@
  * Debonair DIRT Diary: ballpark drawing geometry (port of the approved round-5 park.js).
  *
  * 1 SVG unit = 1 ft, home plate at (0, 0), straight-away CF is up (negative y).
- * Fixed horizontal scale: viewBox x = -372..+372, or -300..+300 on stages under 640 px.
+ * Fixed horizontal scale: viewBox x = -382..+382 (room for the widest stands the game allows,
+ * RF 410 + foul territory 120), or -300..+300 on stages under 640 px.
  * Per-park vertical crop: top = highest drawn point (outer wall or a distance chip) - 6 ft,
- * bottom = max(foul territory, 30) + 12 ft below home.
+ * bottom = the dashed foul guide behind home (foul territory + 10 ft, at least 40) + 14 px.
  */
 import type { ParkConfig } from "./ballpark";
 
@@ -170,15 +171,15 @@ export interface DistanceChip {
 
 export interface ParkLayoutOptions {
   isDefault?: boolean;
-  /** 300 on narrow stages, otherwise 372. */
+  /** 300 on narrow stages, otherwise 382. */
   halfWidth?: number;
   /** CSS px per foot at the current stage width. */
   pxPerFt?: number;
 }
 
-/** Stage width -> the framing the mockup used for it. */
+/** Stage width -> the framing for it. */
 export function layoutForStageWidth(stageWidth: number): { halfWidth: number; pxPerFt: number } {
-  const halfWidth = stageWidth < 640 ? 300 : 372;
+  const halfWidth = stageWidth < 640 ? 300 : 382;
   return { halfWidth, pxPerFt: stageWidth / (halfWidth * 2) };
 }
 
@@ -194,14 +195,14 @@ export function computeParkGeometry(config: Partial<ParkConfig> | null | undefin
   const lighting = clamp(Math.round(Number(cfg.lighting) || 50000), 500, 100000);
   const isDefault = Boolean(opts.isDefault);
 
-  const halfWidth = opts.halfWidth === 300 ? 300 : 372;
+  const halfWidth = opts.halfWidth === 300 ? 300 : 382;
   const viewW = halfWidth * 2;
   const pxPerFt =
-    typeof opts.pxPerFt === "number" && opts.pxPerFt > 0.1 ? opts.pxPerFt : halfWidth <= 300 ? 340 / 600 : 1120 / 744;
+    typeof opts.pxPerFt === "number" && opts.pxPerFt > 0.1 ? opts.pxPerFt : halfWidth <= 300 ? 340 / 600 : 1120 / 764;
 
   const wallBandFt = 2 + 0.24 * wallHeight;
-  const fencePts = sampleFence(lf, cf, rf, 0, 72);
-  const wallOuterPts = sampleFence(lf, cf, rf, wallBandFt, 72);
+  const fencePts = sampleFence(lf, cf, rf, 0, 144);
+  const wallOuterPts = sampleFence(lf, cf, rf, wallBandFt, 144);
   const lastIdx = fencePts.length - 1;
   const lfPole = fencePts[0];
   const rfPole = fencePts[lastIdx];
@@ -236,9 +237,11 @@ export function computeParkGeometry(config: Partial<ParkConfig> | null | undefin
     return found ? best : -cf - wallBandFt;
   }
 
-  // LF chip sits left of the LF pole; on narrow stages with a deep LF it lifts above the wall.
+  // LF chip sits left of the LF pole, inside the wedge between the foul-line extension and the
+  // stands edge (so neither line touches it); on narrow stages with a deep LF it lifts above the wall.
+  const chipGap = Math.max(14, chipH / 2 + 6 / pxPerFt);
   let lfAnchor: Anchor;
-  const lfIdealRightX = lfWallOuter.x - 14;
+  const lfIdealRightX = lfWallOuter.x - chipGap;
   if (lfIdealRightX - chipW >= -halfWidth + 6) {
     lfAnchor = { x: lfIdealRightX, y: lfPole.y, align: "right-middle", topY: lfPole.y - chipH * 0.5 };
   } else {
@@ -248,7 +251,7 @@ export function computeParkGeometry(config: Partial<ParkConfig> | null | undefin
   }
 
   let rfAnchor: Anchor;
-  const rfIdealLeftX = rfWallOuter.x + 14;
+  const rfIdealLeftX = rfWallOuter.x + chipGap;
   if (rfIdealLeftX + chipW <= halfWidth - 6) {
     rfAnchor = { x: rfIdealLeftX, y: rfPole.y, align: "left-middle", topY: rfPole.y - chipH * 0.5 };
   } else {
@@ -259,7 +262,7 @@ export function computeParkGeometry(config: Partial<ParkConfig> | null | undefin
 
   const highestY = Math.min(minWallOuterY, cfAnchor.topY, lfAnchor.topY, rfAnchor.topY);
   const topY = Math.floor(highestY - 6);
-  const bottomY = Math.ceil(Math.max(foulFt, 30) + 12);
+  const bottomY = Math.ceil(Math.max(foulFt + 10, 40) + 14 / pxPerFt);
   const viewH = bottomY - topY;
 
   const toChip = (a: Anchor, label: DistanceChip["label"], value: number): DistanceChip => ({
@@ -331,13 +334,14 @@ export function arcPoints(cx: number, cy: number, r: number, fromRad: number, to
  * A dashed polyline drawn as separate solid subpaths. The dash and gap are stretched a little so
  * the line always starts and ends on a dash, so a dashed line never stops short of what it meets.
  */
-export function dashPolyline(pts: Point[], dash: number, gap: number): string {
+export function dashPolyline(pts: Point[], dash: number, gap: number, closed = false): string {
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
   const total = cum[cum.length - 1];
   if (!(total > 0)) return "";
-  const n = Math.max(1, Math.round((total + gap) / (dash + gap)));
-  const scale = total / (n * dash + (n - 1) * gap);
+  // A closed loop gets n equal dash+gap periods all the way round, so there is no seam.
+  const n = Math.max(1, Math.round(closed ? total / (dash + gap) : (total + gap) / (dash + gap)));
+  const scale = total / (n * dash + (closed ? n : n - 1) * gap);
   const d = dash * scale;
   const g = gap * scale;
 
@@ -354,7 +358,7 @@ export function dashPolyline(pts: Point[], dash: number, gap: number): string {
   let out = "";
   for (let j = 0; j < n; j++) {
     const s0 = j * (d + g);
-    const s1 = j === n - 1 ? total : s0 + d;
+    const s1 = j === n - 1 && !closed ? total : s0 + d;
     const p0 = pointAt(s0);
     out += `M${fmt(p0.x)} ${fmt(p0.y)}`;
     for (let i = 1; i < pts.length - 1; i++) if (cum[i] > s0 && cum[i] < s1) out += `L${fmt(pts[i].x)} ${fmt(pts[i].y)}`;
@@ -398,7 +402,6 @@ export function buildParkDrawing(config: Partial<ParkConfig> | null | undefined,
   const dashed = (pts: Point[], pattern: readonly [number, number]) => dashPolyline(pts, px(pattern[0]), px(pattern[1]));
   const line = (pts: Point[], pattern: readonly [number, number]) => (isDefault ? dashed(pts, pattern) : ptsToLinePath(pts));
   const tickHalf = px(5);
-  const home: Point = { x: 0, y: 0 };
 
   const fairPath = `M0 0L${fmt(lfPole.x)} ${fmt(lfPole.y)}${ptsToLinePath(fencePts).replace(/^M[^L]+/, "")}L0 0Z`;
 
@@ -426,16 +429,17 @@ export function buildParkDrawing(config: Partial<ParkConfig> | null | undefined,
   ];
   const foulStandsPath = line(standsPts, DASH.minor);
 
-  // Dashed guide 10 ft outside the stands, running off the frame at both ends.
+  // Dashed guide 10 ft outside the stands. Each end meets a short solid connector running out
+  // from the stands corner, so the guide ends on a line and keeps clear of the distance chips.
   const guideFt = foulFt + 10;
   const gd = guideFt * SQRT1_2;
-  const guideRun = (Math.max(halfWidth, -topY) + 40) * SQRT2;
-  const guidePts: Point[] = [
-    { x: -gd - guideRun * SQRT1_2, y: gd - guideRun * SQRT1_2 },
-    ...arcPoints(0, 0, guideFt, (3 * Math.PI) / 4, Math.PI / 4, 32),
-    { x: gd + guideRun * SQRT1_2, y: gd - guideRun * SQRT1_2 },
-  ];
-  const foulGuidePath = dashed(guidePts, DASH.guide);
+  const lfGuideEnd = { x: lfPole.x - gd, y: lfPole.y + gd };
+  const rfGuideEnd = { x: rfPole.x + gd, y: rfPole.y + gd };
+  const guidePts: Point[] = [lfGuideEnd, ...arcPoints(0, 0, guideFt, (3 * Math.PI) / 4, Math.PI / 4, 32), rfGuideEnd];
+  const foulGuidePath =
+    dashed(guidePts, DASH.guide) +
+    `M${fmt(lfPole.x - d)} ${fmt(lfPole.y + d)}L${fmt(lfGuideEnd.x)} ${fmt(lfGuideEnd.y)}` +
+    `M${fmt(rfPole.x + d)} ${fmt(rfPole.y + d)}L${fmt(rfGuideEnd.x)} ${fmt(rfGuideEnd.y)}`;
 
   // Infield scales with the basepath length.
   const step = basepath * SQRT1_2;
@@ -467,8 +471,10 @@ export function buildParkDrawing(config: Partial<ParkConfig> | null | undefined,
     `M0 ${fmt(hp * 0.96)}L${fmt(hp * 0.84)} ${fmt(hp * 0.1)}L${fmt(hp * 0.84)} ${fmt(-hp * 0.78)}` +
     `L${fmt(-hp * 0.84)} ${fmt(-hp * 0.78)}L${fmt(-hp * 0.84)} ${fmt(hp * 0.1)}Z`;
   const homeR = 13;
+  const circleLine = (cy: number, r: number) =>
+    isDefault ? dashPolyline(arcPoints(0, cy, r, -Math.PI / 2, 1.5 * Math.PI, 96), px(DASH.minor[0]), px(DASH.minor[1]), true) : "";
   // Batter's boxes sit over the foul lines (the chalk stops at the box); too small to read on phones.
-  const batterBoxes = g.pxPerFt >= 1 ? [{ x: -8.2, y: -3, w: 4, h: 6 }, { x: 4.2, y: -3, w: 4, h: 6 }] : [];
+  const batterBoxes = g.pxPerFt >= 1 ? [{ x: -8.2, y: -5, w: 4, h: 6 }, { x: 4.2, y: -5, w: 4, h: 6 }] : [];
 
   // Foul-line extensions past the fence to the frame edge.
   const extRadius = (Math.max(halfWidth, -topY) + 20) / SQRT1_2;
@@ -481,7 +487,9 @@ export function buildParkDrawing(config: Partial<ParkConfig> | null | undefined,
     wallOuterLinePath +
     `M${fmt(lfPole.x)} ${fmt(lfPole.y)}L${fmt(lfWallOuter.x)} ${fmt(lfWallOuter.y)}` +
     `M${fmt(rfPole.x)} ${fmt(rfPole.y)}L${fmt(rfWallOuter.x)} ${fmt(rfWallOuter.y)}`;
-  const foulLinesPath = line([home, lfPole], DASH.gold) + line([home, rfPole], DASH.gold);
+  const plateExit = hp * 0.78 * SQRT2;
+  const foulLinesPath =
+    line([polarPoint(plateExit, -Math.PI / 4), lfPole], DASH.gold) + line([polarPoint(plateExit, Math.PI / 4), rfPole], DASH.gold);
 
   // Outfield: a dashed arc from foul line to foul line, 68% of the way from the infield grass line
   // to the fence, and the three outfielder circles between the grass line and that arc.
@@ -546,33 +554,40 @@ export function buildParkDrawing(config: Partial<ParkConfig> | null | undefined,
     .map(([a, b]) => dashed([{ x: 0, y: -a }, { x: 0, y: -b }], DASH.guide))
     .join("");
 
-  // Faint frame decor: two rulers (ticks square to the line, the bottom end running off the frame)
-  // and two corner arcs that leave a ruler exactly at a tick. All of it stays clear of the foul guide.
+  // Faint frame decor: two rulers with end caps and a quarter arc leaving each ruler exactly at a
+  // tick (radial tick on the arc). The ruler stops above the bottom-left chip; everything keeps
+  // clear of the foul guide. If no arc fits the frame, no decor is drawn at all.
   const decorPaths: string[] = [];
   const rulerX = -halfWidth + 18;
   const decorClear = px(24);
   const guideRise = guideFt * SQRT2;
+  // The surface chip overlays the bottom-left corner once the stage is wide (phones show it below).
+  const chipOverlays = g.pxPerFt * g.viewW > 520;
   const rulerTop = Math.max(topY + viewH * 0.52, rulerX + guideRise + decorClear * SQRT2);
-  const span = bottomY - rulerTop;
-  if (span >= Math.max(48, px(80))) {
-    const marks = [rulerTop, rulerTop + span * 0.34, rulerTop + span * 0.68];
-    let ruler = "";
-    for (const x of [rulerX, -rulerX]) {
-      ruler += `M${fmt(x)} ${fmt(rulerTop)}V${fmt(bottomY + 2)}`;
-      for (const y of marks) ruler += `M${fmt(x - tickHalf)} ${fmt(y)}H${fmt(x + tickHalf)}`;
-    }
-    decorPaths.push(ruler);
+  let rulerBot = bottomY - (chipOverlays ? px(64) : px(16));
+  const cx = -halfWidth - 6;
+  const cy = bottomY + 16;
+  const dx = rulerX - cx;
+  const guideDist = (cy - cx - guideRise) / SQRT2;
+  const maxR = Math.min(halfWidth <= 300 ? 116 : 160, guideDist - decorClear);
+  const minR = 6 + (chipOverlays ? px(isDefault ? 190 : 130) : px(20));
+  const minGap = px(28);
+  if (rulerBot - rulerTop >= 2 * minGap && maxR >= minR) {
+    const targetYs = rulerTop + (rulerBot - rulerTop) * 0.68;
+    const R = clamp(Math.hypot(dx, cy - targetYs), minR, maxR);
+    const ys = cy - Math.sqrt(R * R - dx * dx);
+    if (ys >= rulerTop + minGap && ys <= rulerBot) {
+      if (ys > rulerBot - px(12)) rulerBot = ys;
+      const marks = [rulerTop, ys];
+      if (ys - rulerTop >= 2 * minGap) marks.push((rulerTop + ys) / 2);
+      if (rulerBot > ys) marks.push(rulerBot);
+      let ruler = "";
+      for (const x of [rulerX, -rulerX]) {
+        ruler += `M${fmt(x)} ${fmt(rulerTop)}V${fmt(rulerBot)}`;
+        for (const y of marks) ruler += `M${fmt(x - tickHalf)} ${fmt(y)}H${fmt(x + tickHalf)}`;
+      }
+      decorPaths.push(ruler);
 
-    const cx = -halfWidth - 6;
-    const cy = bottomY + 16;
-    const guideDist = (cy - cx - guideRise) / SQRT2;
-    const maxR = Math.min(halfWidth <= 300 ? 116 : 148, guideDist - decorClear);
-    // On wide stages the surface chip covers the bottom-left corner, so the arc lands right of it.
-    const minR = 6 + px(130);
-    const dx = rulerX - cx;
-    for (const ys of [marks[1], marks[2]]) {
-      const R = Math.hypot(dx, cy - ys);
-      if (R > maxR || R < minR) continue;
       const exitY = bottomY + 2;
       const endX = cx + Math.sqrt(R * R - (cy - exitY) * (cy - exitY));
       const a0 = Math.atan2(ys - cy, dx);
@@ -588,7 +603,6 @@ export function buildParkDrawing(config: Partial<ParkConfig> | null | undefined,
           `M${fmt(-rulerX)} ${fmt(ys)}A${fmt(R)} ${fmt(R)} 0 0 0 ${fmt(-endX)} ${fmt(exitY)}` +
           tick(-1),
       );
-      break;
     }
   }
 
@@ -611,6 +625,9 @@ export function buildParkDrawing(config: Partial<ParkConfig> | null | undefined,
     basesPath,
     homePlatePath,
     homeR,
+    /** Dashed outlines for a default park's home and mound circles (empty when the circles are solid). */
+    homeCircleDash: circleLine(0, homeR),
+    moundCircleDash: circleLine(fmt(moundY), moundR),
     batterBoxes,
     moundY: fmt(moundY),
     moundR,

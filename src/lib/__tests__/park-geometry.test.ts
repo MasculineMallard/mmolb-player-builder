@@ -52,7 +52,7 @@ describe("fence geometry", () => {
     const high = computeParkGeometry({ ...PUEBLO, wallHeight: 50 });
     expect(low.wallBandFt).toBeCloseTo(2.24, 6);
     expect(high.wallBandFt).toBeCloseTo(14, 6);
-    expect(dist(high.wallOuterPts[36]) - dist(high.fencePts[36])).toBeCloseTo(14, 6);
+    expect(dist(high.wallOuterPts[72]) - dist(high.fencePts[72])).toBeCloseTo(14, 6);
   });
 });
 
@@ -67,8 +67,8 @@ describe("framing: fixed scale, per-park crop, nothing clipped", () => {
     for (const [name, cfg] of cases) {
       it(`${name} at a ${width}px stage`, () => {
         const g = computeParkGeometry(cfg, layoutForStageWidth(width));
-        expect(g.viewBox.x).toBe(width < 640 ? -300 : -372);
-        expect(g.viewBox.width).toBe(width < 640 ? 600 : 744);
+        expect(g.viewBox.x).toBe(width < 640 ? -300 : -382);
+        expect(g.viewBox.width).toBe(width < 640 ? 600 : 764);
         const top = g.viewBox.y;
         const bottom = g.viewBox.y + g.viewBox.height;
         for (const p of g.wallOuterPts) {
@@ -76,7 +76,8 @@ describe("framing: fixed scale, per-park crop, nothing clipped", () => {
           expect(p.x).toBeLessThanOrEqual(-g.viewBox.x);
           expect(p.y).toBeGreaterThanOrEqual(top);
         }
-        expect(bottom).toBe(Math.max(cfg.foulTerritoryLine, 30) + 12);
+        // 14 px of room below the dashed foul guide behind home.
+        expect(bottom - (cfg.foulTerritoryLine + 10)).toBeGreaterThanOrEqual(14 / g.pxPerFt - 1e-9);
         for (const chip of [g.chips.lf, g.chips.cf, g.chips.rf]) {
           expect(chip.leftPct).toBeGreaterThanOrEqual(0);
           expect(chip.leftPct).toBeLessThanOrEqual(100);
@@ -175,11 +176,11 @@ describe("dashPolyline", () => {
   });
 });
 
-describe("every line ends on something (full settings matrix, desktop and phone)", () => {
+describe("every line ends on something (full settings matrix, desktop and phone, customized and default)", () => {
   for (const width of [1120, 358]) {
     for (const [name, cfg] of MATRIX) {
-      it(`${name} at a ${width}px stage`, () => {
-        const opts = layoutForStageWidth(width);
+      for (const isDefault of [false, true]) it(`${name}${isDefault ? " (default)" : ""} at a ${width}px stage`, () => {
+        const opts = { ...layoutForStageWidth(width), isDefault };
         const d = buildParkDrawing(cfg, opts);
         const g = d.geometry;
         const onLf = (p: { x: number; y: number }) => expect(Math.abs(p.x - p.y)).toBeLessThan(0.3);
@@ -198,12 +199,19 @@ describe("every line ends on something (full settings matrix, desktop and phone)
         expect(centre[0][0]).toEqual({ x: 0, y: -d.homeR });
         expect(centre[centre.length - 1].at(-1)!.y).toBeCloseTo(-g.cf, 1);
 
-        // The foul guide runs off the frame at both ends.
+        // The foul guide ends on the connectors that run out from the stands corners at each pole.
         const guide = subpaths(d.foulGuidePath);
-        const first = guide[0][0];
-        const last = guide[guide.length - 1].at(-1)!;
-        expect(first.x < g.viewBox.x || first.y < g.viewBox.y).toBe(true);
-        expect(last.x > -g.viewBox.x || last.y < g.viewBox.y).toBe(true);
+        const [lfConn, rfConn] = guide.slice(-2);
+        const dashes = guide.slice(0, -2);
+        expect(dashes[0][0]).toEqual(lfConn[1]);
+        expect(dashes[dashes.length - 1].at(-1)).toEqual(rfConn[1]);
+        expect(Math.abs(lfConn[1].x - lfConn[1].y) * Math.SQRT1_2).toBeCloseTo(cfg.foulTerritoryLine + 10, 0);
+        expect(Math.abs(lfConn[0].x - lfConn[0].y) * Math.SQRT1_2).toBeCloseTo(cfg.foulTerritoryLine, 0);
+        expect(-(lfConn[1].x + lfConn[1].y) * Math.SQRT1_2).toBeCloseTo(g.lf, 0);
+        expect((rfConn[1].x - rfConn[1].y) * Math.SQRT1_2).toBeCloseTo(g.rf, 0);
+
+        // Stands corners fit inside the frame (the widest stands the game allows fit at desktop width).
+        if (width === 1120) expect(Math.abs(lfConn[0].x)).toBeLessThan(-g.viewBox.x);
 
         // Outfielder circles stay clear of every other line by their tick plus a gap.
         const arcPts = arc.flat();
@@ -222,9 +230,22 @@ describe("every line ends on something (full settings matrix, desktop and phone)
 });
 
 describe("frame decor", () => {
+  it("draws a ruler only with its arc, and most parks get both", () => {
+    let drawn = 0;
+    for (const [, cfg] of MATRIX) {
+      for (const width of [1120, 358]) {
+        const n = buildParkDrawing(cfg, layoutForStageWidth(width)).decorPaths.length;
+        expect([0, 2]).toContain(n);
+        if (n === 2) drawn++;
+      }
+    }
+    expect(drawn).toBeGreaterThanOrEqual(MATRIX.length);
+  });
+
   it("leaves each ruler exactly at one of its ticks, with the arc's tick square to the arc", () => {
     for (const [, cfg] of MATRIX) {
-      const d = buildParkDrawing(cfg, layoutForStageWidth(1120));
+      for (const width of [1120, 358]) {
+      const d = buildParkDrawing(cfg, layoutForStageWidth(width));
       const g = d.geometry;
       if (d.decorPaths.length < 2) continue;
       const tickYs = [...d.decorPaths[0].matchAll(/M(-?[\d.]+) (-?[\d.]+)H/g)].map((m) => Number(m[2]));
@@ -242,6 +263,12 @@ describe("frame decor", () => {
       const cross = (along.x * radial.y - along.y * radial.x) / (Math.hypot(along.x, along.y) * Math.hypot(radial.x, radial.y));
       expect(Math.abs(cross)).toBeLessThan(0.02);
       expect(Math.hypot(radial.x, radial.y)).toBeCloseTo(Number(arcStart[3]), 0);
+
+      // The arc keeps 24 px clear of the dashed foul guide's line.
+      const guideRise = (cfg.foulTerritoryLine + 10) * Math.SQRT2;
+      const guideDist = (centre.y - centre.x - guideRise) * Math.SQRT1_2;
+      expect(guideDist - Number(arcStart[3])).toBeGreaterThanOrEqual(24 / g.pxPerFt - 0.2);
+      }
     }
   });
 });

@@ -66,7 +66,6 @@ export function ParkDiagram({ config, isDefault }: ParkDiagramProps) {
   const glowId = `${prefix}-glow`;
   // Open lines on a default park are already dashed in the geometry (they start and end on a dash).
   const goldFaint = isDefault ? { opacity: 0.58 } : {};
-  const goldMinor = isDefault ? { strokeDasharray: "5 4", opacity: 0.58 } : {};
 
   const label =
     `Ballpark diagram: ${g.surface}, LF ${g.lf} ft, CF ${g.cf} ft, RF ${g.rf} ft, wall ${g.wallHeight} ft, ` +
@@ -147,7 +146,8 @@ export function ParkDiagram({ config, isDefault }: ParkDiagramProps) {
 
             <path d={d.basepathPath} fill="none" stroke={c.blue} strokeWidth="1.2" opacity={isDefault ? 0.58 : 0.9} vectorEffect={NS} />
 
-            <circle cx="0" cy="0" r={d.homeR} fill={c.infield} stroke={c.gold} strokeWidth="1.3" {...goldMinor} vectorEffect={NS} />
+            <circle cx="0" cy="0" r={d.homeR} fill={c.infield} stroke={isDefault ? "none" : c.gold} strokeWidth="1.3" vectorEffect={NS} />
+            {isDefault && <path d={d.homeCircleDash} fill="none" stroke={c.gold} strokeWidth="1.3" opacity="0.58" vectorEffect={NS} />}
 
             <path d={d.foulLinesPath} fill="none" stroke={c.gold} strokeWidth="1.9" strokeLinecap={isDefault ? "butt" : "round"} {...goldFaint} vectorEffect={NS} data-testid="foul-lines" />
             <path d={d.fenceLinePath} fill="none" stroke={c.gold} strokeWidth="1.9" strokeLinecap={isDefault ? "butt" : "round"} {...goldFaint} vectorEffect={NS} data-testid="fence-line" />
@@ -155,7 +155,8 @@ export function ParkDiagram({ config, isDefault }: ParkDiagramProps) {
               <rect key={i} x={b.x} y={b.y} width={b.w} height={b.h} fill={c.infield} stroke={c.blue} strokeWidth="1.1" vectorEffect={NS} />
             ))}
 
-            <circle cx="0" cy={d.moundY} r={d.moundR} fill={c.infield} stroke={c.gold} strokeWidth="1.4" {...goldMinor} vectorEffect={NS} />
+            <circle cx="0" cy={d.moundY} r={d.moundR} fill={c.infield} stroke={isDefault ? "none" : c.gold} strokeWidth="1.4" vectorEffect={NS} />
+            {isDefault && <path d={d.moundCircleDash} fill="none" stroke={c.gold} strokeWidth="1.4" opacity="0.58" vectorEffect={NS} />}
             <rect x="-2.6" y={Math.round((d.moundY - 0.9) * 10) / 10} width="5.2" height="1.8" rx="0.6" fill={c.cream} />
 
             <path d={d.basesPath} fill={c.cream} stroke={c.gold} strokeWidth="1" vectorEffect={NS} />
