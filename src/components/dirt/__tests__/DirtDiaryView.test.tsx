@@ -16,16 +16,31 @@ vi.mock("next/navigation", () => ({
 const CRICKET = "6805db0cac48194de3cd3fec";
 const CLOVER = "6805db0cac48194de3cd3fe4";
 const PUEBLO = "6855b2eed613545fed9fce66";
+const PINEAPPLE = "6805db0cac48194de3cd3fe5";
+const BADGERS = "6805db0cac48194de3cd4056";
 
 const cricket = fixture.leagues.Cricket as BallparkTeam[];
 const clover = fixture.leagues.Clover as BallparkTeam[];
+// Two Pineapple parks from the live league (2026-12-10). Boston sorts first, so opening on the Badgers is the default rule, not the alphabetical fallback.
+const pineapple: BallparkTeam[] = [
+  {
+    id: "6805db0cac48194de3cd408f", leagueId: PINEAPPLE, location: "Boston", name: "Street Sweepers", emoji: "🧹", color: "664d4d", ballparkName: "The Brume",
+    config: { surface: "Grass", leftField: 330, centerField: 400, rightField: 330, wallHeight: 18, basepathLength: 90, foulTerritoryLine: 60, lighting: 50000 },
+  },
+  {
+    id: BADGERS, leagueId: PINEAPPLE, location: "Durhamshire", name: "Badgers", emoji: "🦡", color: "4d5166", ballparkName: "Sett Expanse",
+    config: { surface: "Tall Grass", leftField: 330, centerField: 400, rightField: 330, wallHeight: 8, basepathLength: 90, foulTerritoryLine: 60, lighting: 50000 },
+  },
+];
+const pineappleLeague = { id: PINEAPPLE, name: "Pineapple", emoji: "🍍", color: "feea63", type: "Greater" as const };
 
 const payload: BallparksPayload = {
   asOf: "2026-12-08T06:26:42Z",
   season: 18,
-  game: summarizeParks([...cricket, ...clover]),
+  game: summarizeParks([...cricket, ...clover, ...pineapple]),
   leagues: [
     { id: CLOVER, name: "Clover", emoji: "☘️", color: "39993a", type: "Greater", summary: summarizeParks(clover), teams: clover },
+    { ...pineappleLeague, summary: summarizeParks(pineapple), teams: pineapple },
     { id: CRICKET, name: "Cricket", emoji: "🦗", color: "4a8546", type: "Lesser", summary: summarizeParks(cricket), teams: cricket },
   ],
   probableDefault: PROBABLE_DEFAULT,
@@ -34,7 +49,7 @@ const payload: BallparksPayload = {
 const PUEBLO_RELICS = ["greater-shining", "greater-joyful", "lesser-joyful", "lesser-shining", "lesser-joyful"];
 
 function liveFor(id: string): LiveBallpark {
-  const row = [...cricket, ...clover].find((t) => t.id === id)!;
+  const row = [...cricket, ...clover, ...pineapple].find((t) => t.id === id)!;
   return { ...row, relics: id === PUEBLO ? PUEBLO_RELICS : [] };
 }
 
@@ -58,17 +73,19 @@ afterEach(() => {
 });
 
 describe("DirtDiaryView", () => {
-  it("opens on Cricket and Pueblo, and switching leagues switches the parks", async () => {
+  it("opens on Pineapple and the Durhamshire Badgers, and switching leagues switches the parks", async () => {
     render(<DirtDiaryView />);
-    expect(await screen.findByRole("heading", { level: 2, name: "State Fairgrounds" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 2, name: "Sett Expanse" })).toBeTruthy();
     expect(screen.getByText("Dimensions, Illumination, Relics & Terrain for every ballpark")).toBeTruthy();
     expect(screen.getByText("Data as of Dec 8, 06:26 UTC")).toBeTruthy();
     expect(screen.queryByText(/active parks customized/)).toBeNull();
     expect(screen.queryByText(/customized parks only/)).toBeNull();
-    await waitFor(() => expect(window.location.search).toBe(`?league=${CRICKET}&team=${PUEBLO}`));
+    const teamSelect = screen.getByLabelText("Select team ballpark") as HTMLSelectElement;
+    expect(teamSelect.options[0].textContent).toContain("Boston Street Sweepers");
+    expect(teamSelect.value).toBe(BADGERS);
+    await waitFor(() => expect(window.location.search).toBe(`?league=${PINEAPPLE}&team=${BADGERS}`));
 
     fireEvent.change(screen.getByLabelText("Select league"), { target: { value: CLOVER } });
-    const teamSelect = screen.getByLabelText("Select team ballpark") as HTMLSelectElement;
     await waitFor(() => expect(clover.map((t) => t.id)).toContain(teamSelect.value));
     await waitFor(() => expect(window.location.search).toBe(`?league=${CLOVER}&team=${teamSelect.value}`));
     const bricks = await screen.findByTestId("surface-bricks");
@@ -85,7 +102,22 @@ describe("DirtDiaryView", () => {
     expect(bricks.querySelectorAll("svg")).toHaveLength(8);
   });
 
+  it("opens on Pineapple's first park when the Badgers aren't listed", async () => {
+    const withoutBadgers = pineapple.filter((t) => t.id !== BADGERS);
+    fetchMock.mockImplementationOnce(async () => ({
+      ok: true,
+      json: async () => ({
+        ...payload,
+        leagues: payload.leagues.map((l) => (l.id === PINEAPPLE ? { ...l, summary: summarizeParks(withoutBadgers), teams: withoutBadgers } : l)),
+      }),
+    }));
+    render(<DirtDiaryView />);
+    expect(await screen.findByRole("heading", { level: 2, name: "The Brume" })).toBeTruthy();
+    await waitFor(() => expect(window.location.search).toBe(`?league=${PINEAPPLE}&team=${withoutBadgers[0].id}`));
+  });
+
   it("shows the park's own number beside each range bar", async () => {
+    search.value = `league=${CRICKET}&team=${PUEBLO}`;
     render(<DirtDiaryView />);
     await screen.findByRole("heading", { level: 2, name: "State Fairgrounds" });
     const pueblo = cricket.find((t) => t.id === PUEBLO)!.config!;
@@ -100,6 +132,7 @@ describe("DirtDiaryView", () => {
   });
 
   it("shows a Greater relic's name and effect on hover and tap", async () => {
+    search.value = `league=${CRICKET}&team=${PUEBLO}`;
     render(<DirtDiaryView />);
     await waitFor(() => expect(screen.getAllByTestId("relic-icon")).toHaveLength(4));
 

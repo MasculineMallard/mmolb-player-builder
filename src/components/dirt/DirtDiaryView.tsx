@@ -11,9 +11,9 @@ import { SurfaceBricks } from "./SurfaceBricks";
 import { WeatherReport, type RelicState } from "./WeatherReport";
 import s from "./dirt-diary.module.css";
 
-const DEFAULT_LEAGUE_NAME = "Cricket";
-/** Pueblo Spicy Green Chilies: the park the approved mockup opens on in Cricket. */
-const DEFAULT_CRICKET_TEAM = "6855b2eed613545fed9fce66";
+/** First load opens on the Durhamshire Badgers' park (owner's pick); Pineapple if they're not listed. */
+const DEFAULT_TEAM = "6805db0cac48194de3cd4056";
+const DEFAULT_LEAGUE_NAME = "Pineapple";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 type LiveEntry = { status: "ready"; team: LiveBallpark } | { status: "error" };
@@ -38,9 +38,7 @@ function splitTeams(teams: BallparkTeam[]): { custom: BallparkTeam[]; def: Ballp
 }
 
 function defaultTeamId(league: BallparkLeague): string | null {
-  if (league.name === DEFAULT_LEAGUE_NAME && league.teams.some((t) => t.id === DEFAULT_CRICKET_TEAM)) {
-    return DEFAULT_CRICKET_TEAM;
-  }
+  if (league.teams.some((t) => t.id === DEFAULT_TEAM)) return DEFAULT_TEAM;
   const { custom, def } = splitTeams(league.teams);
   return custom[0]?.id ?? def[0]?.id ?? null;
 }
@@ -73,6 +71,7 @@ export function DirtDiaryView() {
     if (!payload || payload.leagues.length === 0) return null;
     return (
       payload.leagues.find((l) => l.id === leagueId) ??
+      payload.leagues.find((l) => l.teams.some((t) => t.id === DEFAULT_TEAM)) ??
       payload.leagues.find((l) => l.name === DEFAULT_LEAGUE_NAME) ??
       payload.leagues[0]
     );
