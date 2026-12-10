@@ -14,6 +14,8 @@ import s from "./dirt-diary.module.css";
 /** First load opens on the Durhamshire Badgers' park (owner's pick); Pineapple if they're not listed. */
 const DEFAULT_TEAM = "6805db0cac48194de3cd4056";
 const DEFAULT_LEAGUE_NAME = "Pineapple";
+/** Pueblo Spicy Green Chilies: preselected in whichever league they're in (Cricket), owner's pick. */
+const PUEBLO_TEAM = "6855b2eed613545fed9fce66";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 type LiveEntry = { status: "ready"; team: LiveBallpark } | { status: "error" };
@@ -38,7 +40,8 @@ function splitTeams(teams: BallparkTeam[]): { custom: BallparkTeam[]; def: Ballp
 }
 
 function defaultTeamId(league: BallparkLeague): string | null {
-  if (league.teams.some((t) => t.id === DEFAULT_TEAM)) return DEFAULT_TEAM;
+  const preferred = [DEFAULT_TEAM, PUEBLO_TEAM].find((id) => league.teams.some((t) => t.id === id));
+  if (preferred) return preferred;
   const { custom, def } = splitTeams(league.teams);
   return custom[0]?.id ?? def[0]?.id ?? null;
 }

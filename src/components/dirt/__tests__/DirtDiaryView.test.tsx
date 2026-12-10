@@ -128,6 +128,17 @@ describe("DirtDiaryView", () => {
     await waitFor(() => expect(window.location.search).toBe(`?league=${CRICKET}&team=${BADGERS}`));
   });
 
+  it("preselects Pueblo when switching to Cricket", async () => {
+    render(<DirtDiaryView />);
+    await screen.findByRole("heading", { level: 2, name: "Sett Expanse" });
+    fireEvent.change(screen.getByLabelText("Select league"), { target: { value: CRICKET } });
+    expect(await screen.findByRole("heading", { level: 2, name: "State Fairgrounds" })).toBeTruthy();
+    const teamSelect = screen.getByLabelText("Select team ballpark") as HTMLSelectElement;
+    expect(teamSelect.options[0].value).not.toBe(PUEBLO); // Pueblo is the rule, not the alphabetical fallback
+    expect(teamSelect.value).toBe(PUEBLO);
+    await waitFor(() => expect(window.location.search).toBe(`?league=${CRICKET}&team=${PUEBLO}`));
+  });
+
   it("opens the Badgers drawn as the probable default if their park isn't customized", async () => {
     current = payloadWith([pineapple[0], { ...pineapple[1], config: null }]);
     render(<DirtDiaryView />);
