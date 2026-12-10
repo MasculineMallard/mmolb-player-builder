@@ -375,15 +375,16 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 1 420px;
+  flex: 0 1 auto;
   max-width: 100%;
   min-width: 0;
 }
 
+/* Sized to its longest option so no label is cut off; shrinks only when the row runs out of room. */
 .root select.team-select {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
-  width: 100%;
+  width: auto;
   background-color: var(--secondary);
 }
 
@@ -795,6 +796,9 @@
   }
   .team-select-group {
     flex: 1 1 100%;
+  }
+  .root select.team-select {
+    flex-grow: 1;
   }
 }
 
