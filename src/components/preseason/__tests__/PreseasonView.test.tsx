@@ -117,6 +117,38 @@ function batter(id: string, index: number): PreseasonPlayerData {
 }
 
 describe("PreseasonView tabs", () => {
+  it("switches to the regular window, keeps the active tab, and explains the higher thresholds", async () => {
+    const offseasonPlayers = Array.from({ length: 9 }, (_, index) => batter(`b${index + 1}`, index));
+    const regularPlayers = offseasonPlayers.map((entry) => ({
+      ...entry,
+      preseasonBatting: entry.preseasonBatting ? { ...entry.preseasonBatting, PA: 100, AB: 100 } : null,
+      sampleSize: { ...entry.sampleSize, PA: 100 },
+    }));
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => Promise.resolve({
+      ok: true,
+      json: async () => String(input).includes("window=regular") ? regularPlayers : offseasonPlayers,
+      headers: { get: (name: string) => name === "X-MMOLB-Season-Number" ? "16" : "Offseason" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<PreseasonView />);
+    fireEvent.click(screen.getByRole("button", { name: /Fixture Foxes/ }));
+    await waitFor(() => expect(screen.getByTestId("pitching-staff-card")).toBeTruthy());
+    const plotterRequests = () => fetchMock.mock.calls
+      .map((call) => String(call[0]))
+      .filter((url) => url.includes("/preseason?"));
+    expect(plotterRequests()[0]).toContain("window=offseason");
+
+    fireEvent.click(screen.getByRole("tab", { name: /Batting Order/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Current Season · S16" }));
+
+    await waitFor(() => expect(plotterRequests()).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /Batting Order/ }).getAttribute("aria-selected")).toBe("true"));
+    expect(plotterRequests()[1]).toContain("window=regular");
+    expect(screen.getByText(/Season 16 Regular Season uses higher minimums of/).textContent).toContain("25 IP");
+    expect(screen.getByText(/Season 16 Regular Season uses higher minimums of/).textContent).toContain("100 PA");
+  });
+
   it("supports arrow navigation and preserves a forced starter across tabs", async () => {
     const players = [
       ...Array.from({ length: 9 }, (_, index) => pitcher(`p${index + 1}`, index)),

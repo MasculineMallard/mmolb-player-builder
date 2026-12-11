@@ -1,15 +1,20 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import type { PlotterDataWindow } from "@/lib/preseason-data";
 import {
+  OFFSEASON_SAMPLE_POLICY,
   recommendBattingOrder,
   type BattingOrderEntry,
   type BattingOrderMode,
   type BattingOrderRec,
+  type PlotterSamplePolicy,
 } from "@/lib/preseason-recommend";
 
 export interface BattingLineupCardProps {
   recommendation: BattingOrderRec;
+  samplePolicy?: PlotterSamplePolicy;
+  dataWindow?: PlotterDataWindow;
 }
 
 const ORDER_MODES: Array<{ value: BattingOrderMode; label: string }> = [
@@ -45,22 +50,27 @@ function formatStrikeoutRate(entry: BattingOrderEntry): string {
   return value == null ? "—" : `${(value * 100).toFixed(1)}%`;
 }
 
-export function BattingLineupCard({ recommendation }: BattingLineupCardProps) {
+export function BattingLineupCard({
+  recommendation,
+  samplePolicy = OFFSEASON_SAMPLE_POLICY,
+  dataWindow = "offseason",
+}: BattingLineupCardProps) {
   const [mode, setMode] = useState<BattingOrderMode>("recommended");
   const allBatters = useMemo(
     () => [...recommendation.lineup.map((entry) => entry.player), ...recommendation.unplaced],
     [recommendation],
   );
   const displayedRecommendation = useMemo(
-    () => mode === "recommended" ? recommendation : recommendBattingOrder(allBatters, mode),
-    [allBatters, mode, recommendation],
+    () => mode === "recommended" ? recommendation : recommendBattingOrder(allBatters, mode, samplePolicy),
+    [allBatters, mode, recommendation, samplePolicy],
   );
+  const windowLabel = dataWindow === "regular" ? "Regular Season" : "Offseason";
 
   if (displayedRecommendation.lineup.length === 0) {
     return (
       <section data-testid="batting-lineup-card" className="rounded-xl border border-border bg-card px-4 py-10 text-center">
         <h2 className="font-semibold text-foreground">Recommended Batting Order</h2>
-        <p className="mt-1 text-sm text-muted-foreground">No batter has reached the 10 PA lineup floor yet.</p>
+        <p className="mt-1 text-sm text-muted-foreground">No batter has reached the {samplePolicy.minPaLineup} PA lineup floor yet.</p>
       </section>
     );
   }
@@ -137,7 +147,7 @@ export function BattingLineupCard({ recommendation }: BattingLineupCardProps) {
 
         {displayedRecommendation.incomplete && (
           <div className="mt-3 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-500">
-            Lineup incomplete: fewer than nine batters have reached 10 Offseason PA.
+            Lineup incomplete: fewer than nine batters have reached {samplePolicy.minPaLineup} {windowLabel} PA.
           </div>
         )}
       </div>

@@ -59,6 +59,8 @@ describe("GET /api/teams/[id]/preseason", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("X-MMOLB-Season-Status")).toBe("Offseason");
+    expect(response.headers.get("X-MMOLB-Season-Number")).toBe("16");
+    expect(response.headers.get("X-Plotter-Window")).toBe("offseason");
     expect(body).toHaveLength(1);
     expect(body[0]).toMatchObject({
       mmolbPlayerId: "player-1",
@@ -151,5 +153,43 @@ describe("GET /api/teams/[id]/preseason", () => {
 
     expect(response.status).toBe(200);
     expect((await response.json())[0].dataWarnings).toEqual(["attributes unavailable"]);
+  });
+
+  it("selects the current Regular Season record when requested", async () => {
+    mockFetchPlayer.mockRejectedValue(new Error("player endpoint down"));
+    mockFetchPlayerRecord.mockResolvedValue({ records: [
+      {
+        FirstName: "Test", LastName: "Batter", PlayerID: "player-1", Season: 16,
+        SeasonID: "season-16", SeasonStatus: "Offseason",
+        Stats: { "team-1": { plate_appearances: 12 } }, _id: "offseason-record",
+      },
+      {
+        FirstName: "Test", LastName: "Batter", PlayerID: "player-1", Season: 16,
+        SeasonID: "season-16", SeasonStatus: "Regular Season",
+        Stats: { "team-1": { plate_appearances: 125 } }, _id: "regular-record",
+      },
+    ] });
+
+    const response = await GET(
+      new NextRequest("http://localhost/pop/api/teams/team-1/preseason?window=regular"),
+      { params: Promise.resolve({ id: "team-1" }) },
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Plotter-Window")).toBe("regular");
+    expect(response.headers.get("X-Plotter-Season-Status")).toBe("Regular Season");
+    expect(response.headers.get("X-MMOLB-Season-Number")).toBe("16");
+    expect(body[0].sampleSize.PA).toBe(125);
+  });
+
+  it("rejects an unknown data window", async () => {
+    const response = await GET(
+      new NextRequest("http://localhost/pop/api/teams/team-1/preseason?window=spring"),
+      { params: Promise.resolve({ id: "team-1" }) },
+    );
+
+    expect(response.status).toBe(400);
+    expect(mockGetTeamRoster).not.toHaveBeenCalled();
   });
 });
