@@ -367,3 +367,68 @@ describe("buildPreseasonPlayerData recompose handling", () => {
     expect(result.preseasonPitching).toBeNull();
   });
 });
+
+describe("buildPreseasonPlayerData Regular Season window recompose handling", () => {
+  const rosterPitcher: RosterPlayer = {
+    mmolbPlayerId: "player-1", firstName: "Maybe", lastName: "Nagashima", name: "Maybe Nagashima",
+    level: 1, slot: "SP4", position: "SP", isBench: false,
+  };
+  const PITCHING = { outs: 64, earned_runs: 20, hits_allowed: 30, walks: 9, strikeouts: 15, home_runs_allowed: 6 };
+  const pitcher = (Birthseason: number, Birthday: number | string, Stats?: MmolbApiPlayer["Stats"]) => ({
+    _id: "player-1", FirstName: "Maybe", LastName: "Nagashima", Level: 1, Position: "SP", TeamID: TEAM_ID,
+    Birthseason, Birthday, BaseAttributeBonuses: [], ...(Stats ? { Stats } : {}),
+  } as unknown as MmolbApiPlayer);
+  const seasonRecord = (Season: number, SeasonID: string, SeasonStatus: string): MmolbApiPlayerRecord => ({
+    ...record(SeasonStatus, SeasonID, { [TEAM_ID]: { ...PITCHING } }, `${SeasonID}-${SeasonStatus}`), Season,
+  });
+  // S18 snapshot of a same-ID mid-season recompose: S17 history, then the S18 line mixing both players.
+  const history = [
+    seasonRecord(17, "s17", "Regular Season"),
+    seasonRecord(17, "s17", "Offseason"),
+    seasonRecord(18, CURRENT_SEASON_ID, "Regular Season"),
+  ];
+  const build = (raw: MmolbApiPlayer | null, records = history, feed: Parameters<typeof buildPreseasonPlayerData>[6] = null,
+    phase = "Regular Season") =>
+    buildPreseasonPlayerData(rosterPitcher, raw, records, CURRENT_SEASON_ID, TEAM_ID, [], feed, phase, "regular");
+
+  it("hides the Regular Season line of a player recomposed mid-season", () => {
+    const result = build(pitcher(18, 101));
+    expect(result.recomped).toBe(true);
+    expect(result.preseasonPitching).toBeNull();
+    expect(result.sampleSize).toEqual({ PA: 0, outs: 0 });
+  });
+
+  it("keeps the Regular Season line of a player recomposed in the previous Offseason", () => {
+    const result = build(pitcher(17, "Offseason"));
+    expect(result.recomped).toBeUndefined();
+    expect(result.preseasonPitching?.outs).toBe(64);
+  });
+
+  it("keeps the Regular Season line of a player signed mid-season with no earlier history", () => {
+    const result = build(pitcher(18, 60), [seasonRecord(18, CURRENT_SEASON_ID, "Regular Season")]);
+    expect(result.recomped).toBeUndefined();
+    expect(result.preseasonPitching?.outs).toBe(64);
+  });
+
+  it("uses a recompose this season in the feed, and ignores one from last season's Offseason", () => {
+    const onlyThisSeason = [seasonRecord(18, CURRENT_SEASON_ID, "Regular Season")];
+    const feed = (season: number, status: string) => ({
+      has_more: false,
+      feed: [{ _id: "e1", ts: "2026-12-11T00:00:00Z", type: "augment", season, status, text: "A was Recomposed into B." }],
+    });
+    expect(build(pitcher(18, 60), onlyThisSeason, feed(18, "Regular Season")).recomped).toBe(true);
+    expect(build(pitcher(18, 60), onlyThisSeason, feed(17, "Offseason")).recomped).toBeUndefined();
+  });
+
+  it("recovers the new build's own line from live counters that fit inside the season line", () => {
+    const result = build(pitcher(18, 101, { [TEAM_ID]: { outs: 12, earned_runs: 2, hits_allowed: 5 } }));
+    expect(result.recomped).toBeUndefined();
+    expect(result.sampleSize.outs).toBe(12);
+  });
+
+  it("withholds live counters once the Regular Season is over", () => {
+    const result = build(pitcher(18, 101, { [TEAM_ID]: { outs: 12 } }), history, null, "Postseason Round 1");
+    expect(result.recomped).toBe(true);
+    expect(result.preseasonPitching).toBeNull();
+  });
+});

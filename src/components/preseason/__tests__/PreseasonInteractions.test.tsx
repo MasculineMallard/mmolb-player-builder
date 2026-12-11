@@ -164,7 +164,7 @@ describe("preseason controls", () => {
   });
 
   it("shows the selected Current Season thresholds in the methodology", () => {
-    render(<PreseasonGlossaryButton dataWindow="regular" />);
+    render(<PreseasonGlossaryButton dataWindow="regular" seasonNumber={16} />);
     fireEvent.click(screen.getByRole("button", { name: "How It Works" }));
 
     expect(screen.getByText(/Season 16 Regular Season uses higher minimums of/).textContent).toContain("25 IP");
