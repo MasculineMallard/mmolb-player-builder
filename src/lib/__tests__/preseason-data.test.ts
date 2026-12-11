@@ -426,6 +426,32 @@ describe("buildPreseasonPlayerData Regular Season window recompose handling", ()
     expect(result.sampleSize.outs).toBe(12);
   });
 
+  it("keeps the line across a salon-only rename (#76) and hides it on a recompose even if attributes fail (c61875e)", () => {
+    const onlyThisSeason = [seasonRecord(18, CURRENT_SEASON_ID, "Regular Season")];
+    const rename = { feed: [{
+      _id: "r", ts: "2026-12-11T00:00:00Z", type: "augment", season: 18, status: "Regular Season",
+      text: "Huan Abe visited the Restylist Salon and emerged as Sean Mamba with fresh tastes.",
+    }] };
+    const renamed = build({ ...pitcher(17, "Offseason"), FirstName: "Sean", LastName: "Mamba" }, history, rename);
+    expect(renamed.name).toBe("Sean Mamba");
+    expect(renamed.recomped).toBeUndefined();
+    expect(renamed.preseasonPitching?.outs).toBe(64);
+
+    const recompose = { has_more: false, feed: [
+      { _id: "a", ts: "2026-12-11T00:00:00Z", type: "augment", season: 18, status: "Regular Season", text: "A was Recomposed into A." },
+      { _id: "b", ts: "2026-12-11T00:01:00Z", type: "augment", season: 18, status: "Regular Season", text: "A was Recomposed into A." },
+    ] };
+    const attributesDown = build(null, onlyThisSeason, recompose);
+    expect(attributesDown.recomped).toBe(true);
+    expect(attributesDown.preseasonPitching).toBeNull();
+  });
+
+  it("hides the line of a player recomposed in this season's Postseason (phase-sentinel Birthday, b3a3e61)", () => {
+    const result = build(pitcher(18, "Postseason Round 1", { [TEAM_ID]: { outs: 3 } }), history, null, "Postseason Round 1");
+    expect(result.recomped).toBe(true);
+    expect(result.preseasonPitching).toBeNull();
+  });
+
   it("withholds live counters once the Regular Season is over", () => {
     const result = build(pitcher(18, 101, { [TEAM_ID]: { outs: 12 } }), history, null, "Postseason Round 1");
     expect(result.recomped).toBe(true);
