@@ -11,13 +11,17 @@ import s from "./team-ranges.module.css";
 function useComparison(team: TeamSample | null | undefined, years: number[], expanded: boolean) {
   const [done, setDone] = useState<{
     team: TeamSample; years: number[]; expanded: boolean; value: Split | null | "error";
+    layout: Split | null;
   } | null>(null);
 
   useEffect(() => {
     if (!team) return;
     const worker = new Worker(new URL("./team-splits.worker.ts", import.meta.url));
     const finish = (value: Split | null | "error") => {
-      setDone({ team, years, expanded, value });
+      setDone(last => ({
+        team, years, expanded, value,
+        layout: value && value !== "error" ? value : last?.team === team ? last.layout : null,
+      }));
       worker.terminate();
     };
     worker.onmessage = (event: MessageEvent<Split | null>) => finish(event.data);
@@ -26,8 +30,11 @@ function useComparison(team: TeamSample | null | undefined, years: number[], exp
     return () => worker.terminate();
   }, [team, years, expanded]);
 
-  if (!done || done.team !== team || done.years !== years || done.expanded !== expanded) return undefined;
-  return done.value;
+  // Keep this park's tables in the layout while the worker recalculates.
+  // Collapsing them to a single loading line clamps scrollY near the page bottom.
+  const previous = done?.team === team ? done : null;
+  const current = previous?.years === years && previous.expanded === expanded;
+  return { layout: previous?.layout, value: current ? previous.value : undefined };
 }
 
 const pct = (split: Split, i: number) => split.expanded || i % 5 >= 2;
@@ -59,7 +66,7 @@ function SeasonPicker({ team, years, onChange }: {
       if (!menu?.open) return;
       if (event instanceof KeyboardEvent) {
         if (event.key !== "Escape") return;
-        menu.querySelector("summary")?.focus();
+        menu.querySelector("summary")?.focus({ preventScroll: true });
       } else if (event.target instanceof Node && menu.contains(event.target)) return;
       menu.open = false;
     }
@@ -262,9 +269,10 @@ export function TeamRanges({ teamId }: { teamId: string | null }) {
     if (selection && selection.every(y => team.seasons[y])) return selection;
     return [team.currentSeason - 1, team.currentSeason];
   }, [team, selection]);
-  const comparison = useComparison(team, years, expanded);
+  const { layout, value: comparison } = useComparison(team, years, expanded);
   if (!teamId) return null;
-  const split = comparison === "error" ? null : comparison;
+  const showResults = !!comparison && comparison !== "error";
+  const games = (side: "home" | "away") => years.reduce((sum, year) => sum + team!.seasons[year][side], 0);
   let status = "No complete home and away sample for the selected seasons.";
   if (team === undefined) status = "Loading team splits…";
   else if (!team || comparison === "error") status = "Team splits unavailable. Try reloading in a moment.";
@@ -274,7 +282,7 @@ export function TeamRanges({ teamId }: { teamId: string | null }) {
       <div className={s.header}>
         <div className={s.title}>
           <h3>Home vs. away</h3>
-          {split && <span>{split.home} home · {split.away} away</span>}
+          {team && <span>{games("home")} home · {games("away")} away</span>}
           <div className={s.profiles} role="group" aria-label="Stat selection">
             <button type="button" aria-pressed={!expanded} onClick={() => setExpanded(false)}>Standard</button>
             <button type="button" aria-pressed={expanded} onClick={() => setExpanded(true)}>Expanded</button>
@@ -293,8 +301,12 @@ export function TeamRanges({ teamId }: { teamId: string | null }) {
         <p><strong>Chance range.</strong> Each row has its own scale centered at zero. We shuffle whole games within each season, keeping the same number on each side. We test every assignment for a single season of up to 28 games. Larger samples use 49,999 shuffles plus the observed split. Each rate uses only assignments with opportunities on both sides.</p>
         <p><strong>Highlights.</strong> One star marks p ≤ .05. Two stars and a glow mark p ≤ .01. No stars means the difference is inconclusive. Each test needs six games on each side. Some highlights can occur by chance across ten comparisons. Opponents, weather and lineup changes also matter.</p>
       </div>
-      {split ? <Results key={teamId + years.join("-") + expanded} split={split} visitors={visitors} /> :
-        <p className={s.empty} role="status">{status}</p>}
+      <div className={s.comparison}>
+        {layout && <div aria-hidden={!showResults} inert={!showResults}>
+          <Results split={layout} visitors={visitors} />
+        </div>}
+        {!showResults && <p className={s.empty} role="status">{status}</p>}
+      </div>
       {team && <div className={s.note}>
         <span>Home minus away · pp = percentage points</span>
         <span>{years.map(y => {
