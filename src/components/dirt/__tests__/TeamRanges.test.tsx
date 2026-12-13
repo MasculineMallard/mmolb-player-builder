@@ -91,6 +91,55 @@ it("checks fresh data per team, preserves a comparison across parks and defaults
   expect(fetcher).toHaveBeenCalledTimes(3);
 });
 
+it("keeps the table space during tab and season changes without exposing outdated results", async () => {
+  const pending: Array<() => void> = [];
+  class PausedWorker extends TestWorker {
+    postMessage(input: Parameters<TestWorker["postMessage"]>[0]) {
+      pending.push(() => super.postMessage(input));
+    }
+  }
+  vi.stubGlobal("Worker", PausedWorker);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(team("first", 19))));
+  render(<TeamRanges teamId="first" />);
+  await waitFor(() => expect(pending).toHaveLength(1));
+  const finish = () => act(async () => { pending.shift()!(); });
+  await finish();
+  const table = screen.getByRole("table", { name: "Batting home and away" });
+  const expectPending = () => {
+    expect(table.isConnected).toBe(true);
+    expect(table.closest('[aria-hidden="true"]')).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Comparing");
+  };
+  fireEvent.click(screen.getByRole("button", { name: "Expanded" }));
+  expectPending();
+  await finish();
+  expect(within(table).getByText("SB%")).toBeTruthy();
+  fireEvent.click(screen.getByText("S18 + S19"));
+  fireEvent.click(screen.getByLabelText(/Season 18/));
+  expectPending();
+  await finish();
+  expect(screen.getByText("1 home · 1 away")).toBeTruthy();
+  expect(screen.getByRole("table", { name: "Batting home and away" })).toBe(table);
+});
+
+it("keeps the comparison layout when the selected season has no usable games", async () => {
+  const data = team("first", 19);
+  data.seasons[19] = { home: 0, away: 0, lastDay: 0, omitted: 0, games: [] };
+  vi.stubGlobal("Worker", TestWorker);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(data)));
+  render(<TeamRanges teamId="first" />);
+  const table = await screen.findByRole("table", { name: "Pitching home and away" });
+  fireEvent.click(screen.getByText("S18 + S19"));
+  fireEvent.click(screen.getByLabelText(/Season 18/));
+  await screen.findByText(/No complete home and away sample/);
+  expect(table.isConnected).toBe(true);
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.queryByText("1 home · 1 away")).toBeNull();
+  fireEvent.click(screen.getByLabelText(/Season 18/));
+  expect(await screen.findByRole("table", { name: "Pitching home and away" })).toBe(table);
+});
+
 it("does not render a stale result after switching to a team without data", async () => {
   vi.stubGlobal("Worker", TestWorker);
   const fetcher = vi.fn().mockResolvedValueOnce(Response.json(team("first", 18)))
