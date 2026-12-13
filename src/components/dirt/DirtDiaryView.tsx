@@ -9,6 +9,7 @@ import type { FenceStyle } from "@/lib/park-geometry";
 import { LeagueRanges } from "./LeagueRanges";
 import { ParkDiagram } from "./ParkDiagram";
 import { SurfaceBricks } from "./SurfaceBricks";
+import { TeamRanges } from "./TeamRanges";
 import { WeatherReport, type RelicState } from "./WeatherReport";
 import s from "./dirt-diary.module.css";
 
@@ -270,6 +271,7 @@ export function DirtDiaryView() {
         ) : (
           <p className={s["status-line"]}>No team in this league has played a game this season.</p>
         )}
+        <TeamRanges teamId={selectedTeamId} />
       </section>
     </div>
   );
