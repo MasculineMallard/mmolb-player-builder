@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { testSplits, type Split, type TeamSample } from "@/lib/team-splits";
@@ -21,7 +21,43 @@ function team(id: string, year: number): TeamSample {
   return { id, currentSeason: year, seasons: { [year - 1]: season, [year]: season } };
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+it("times out a stalled load without AbortSignal.any and cancels the old timer on team change", () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("AbortSignal", { timeout: AbortSignal.timeout });
+  const signals: AbortSignal[] = [];
+  vi.stubGlobal("fetch", (_url: string, init: RequestInit) => {
+    signals.push(init.signal!);
+    return new Promise(() => {});
+  });
+  const view = render(<TeamRanges teamId="first" />);
+  act(() => { vi.advanceTimersByTime(10000); });
+  view.rerender(<TeamRanges teamId="second" />);
+  expect(signals[0].aborted).toBe(true);
+  act(() => { vi.advanceTimersByTime(20000); });
+  expect(screen.getByText(/Loading team splits/)).toBeTruthy();
+  act(() => { vi.advanceTimersByTime(10000); });
+  expect(signals[1].aborted).toBe(true);
+  expect(screen.getByText(/Team splits unavailable/)).toBeTruthy();
+});
+
+it("collapses zero-width bands and only centers a true zero difference", async () => {
+  const data = team("first", 19);
+  const game = (runs: number) => [40, runs, 8, 0, 3, 7, 40, 3, 8, 0, 3, 7, ...Array(18).fill(0)];
+  // Only 2 of 50 choices for the S19 home game produce a nonzero run gap.
+  Object.assign(data.seasons[18], { home: 6, away: 0, games: Array(6).fill(game(3)) });
+  data.seasons[19] = { ...data.seasons[19], home: 1, away: 49, games: [game(4), game(2), ...Array(48).fill(game(3))] };
+  vi.stubGlobal("Worker", TestWorker);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(data)));
+  const view = render(<TeamRanges teamId="first" />);
+  await screen.findByText("R/G");
+  const track = (i: number) => view.container.querySelector<HTMLElement>(`tr[data-stat="${i}"] [style]`)!.style;
+  expect(track(0).getPropertyValue("--inset")).toBe("50%");
+  expect(parseFloat(track(0).getPropertyValue("--x"))).toBeGreaterThan(50);
+  expect(track(2).getPropertyValue("--inset")).toBe("50%");
+  expect(track(2).getPropertyValue("--x")).toBe("50%");
+});
 
 it("checks fresh data per team, preserves a comparison across parks and defaults to both seasons after reload", async () => {
   const fetcher = vi.fn()

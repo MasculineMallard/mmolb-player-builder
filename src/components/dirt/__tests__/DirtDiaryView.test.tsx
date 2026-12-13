@@ -186,6 +186,23 @@ describe("DirtDiaryView", () => {
     expect(screen.queryByText(/No team in this league/)).toBeNull();
   });
 
+  it("keeps split filters through an empty league without loading a nonexistent team", async () => {
+    current = payloadWith(pineapple, []);
+    render(<DirtDiaryView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Expanded" }));
+    fireEvent.click(screen.getByLabelText("Show visitors"));
+    const select = screen.getByLabelText("Select league");
+    fireEvent.change(select, { target: { value: CRICKET } });
+    expect(screen.getByText(/No team in this league/)).toBeTruthy();
+    expect(screen.queryByText("Expanded")).toBeNull();
+    fireEvent.change(select, { target: { value: PINEAPPLE } });
+    expect(screen.getByRole("button", { name: "Expanded" }).getAttribute("aria-pressed")).toBe("true");
+    expect((screen.getByLabelText("Show visitors") as HTMLInputElement).checked).toBe(true);
+    await screen.findByText(/Team splits unavailable/);
+    expect(fetchMock.mock.calls.map(([url]) => url).filter(url => url.endsWith("/splits")))
+      .toEqual(Array(2).fill(`/pop/api/teams/${BADGERS}/splits`));
+  });
+
   it("shows the park's own number beside each range bar", async () => {
     search.value = `league=${CRICKET}&team=${PUEBLO}`;
     render(<DirtDiaryView />);

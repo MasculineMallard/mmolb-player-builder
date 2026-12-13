@@ -85,6 +85,7 @@ function SeasonPicker({ team, years, onChange }: {
 }
 
 type ResultProps = { split: Split; visitors: boolean };
+const plotPadding = 1.16;
 
 function RangesTable({ first, split, visitors, extent }: ResultProps & { first: number; extent: number }) {
   const title = sideName(first);
@@ -117,7 +118,9 @@ function RangesTable({ first, split, visitors, extent }: ResultProps & { first: 
           const delta = v.delta ?? 0;
           const direction = delta < 0 ? s.under : delta > 0 ? s.over : "";
           const style = [direction, v.flag && s.significant, strong && s.glow].filter(Boolean).join(" ");
-          const x = 50 + (v.limit ? radius * delta / v.limit : 0);
+          // A discrete shuffle can have a zero 95th percentile even when the observed gap is nonzero.
+          const inset = v.limit === 0 ? 50 : 50 - radius;
+          const x = 50 + (v.limit ? radius * delta / v.limit : Math.sign(delta) * 50 / plotPadding);
           return (
             <tr key={i} data-stat={i} className={style}>
               <th scope="row">
@@ -128,7 +131,7 @@ function RangesTable({ first, split, visitors, extent }: ResultProps & { first: 
               {visitors && <td className={s.other}>{number(split, i, v.vis)}</td>}
               <td className={s.plot} aria-hidden="true">
                 {v.p === null ? <span className={s.untested} /> :
-                  <span className={s.track} style={{ "--x": x + "%", "--inset": (50 - radius) + "%" } as CSSProperties}>
+                  <span className={s.track} style={{ "--x": x + "%", "--inset": inset + "%" } as CSSProperties}>
                     <i className={s.band} /><i className={s.dot} />
                   </span>}
               </td>
@@ -182,7 +185,7 @@ function StatLabel({ split, index }: { split: Split; index: number }) {
 
 function Results({ split, visitors }: ResultProps) {
   const tested = split.method !== "short";
-  const extent = Math.max(1.65, ...split.values.map(v => v.limit ? 1.16 * Math.abs(v.delta ?? 0) / v.limit : 0));
+  const extent = Math.max(1.65, ...split.values.map(v => v.limit ? plotPadding * Math.abs(v.delta ?? 0) / v.limit : 0));
   const hits = split.values.flatMap((v, i) => v.flag ? [i] : []);
   const better = hits.filter(i => favorable(split, i)).length;
   let message = "No significant differences in " + (split.home + split.away) + " games.";
@@ -220,8 +223,8 @@ function Results({ split, visitors }: ResultProps) {
   );
 }
 
-export function TeamRanges({ teamId }: { teamId: string }) {
-  const [result, setResult] = useState<{ id: string; data?: TeamSample | null }>({ id: teamId });
+export function TeamRanges({ teamId }: { teamId: string | null }) {
+  const [result, setResult] = useState<{ id: string | null; data?: TeamSample | null }>({ id: teamId });
   // Retain the chosen filters across parks, but never show a previous request's sample.
   if (result.id !== teamId) setResult({ id: teamId });
   const [selection, setSelection] = useState<number[] | null>(null);
@@ -229,10 +232,15 @@ export function TeamRanges({ teamId }: { teamId: string }) {
   const [visitors, showVisitors] = useState(false);
   const [help, setHelp] = useState(false);
   useEffect(() => {
+    if (!teamId) return;
     const abort = new AbortController();
+    const timer = window.setTimeout(() => {
+      abort.abort();
+      setResult({ id: teamId, data: null });
+    }, 30000);
     fetch(BASE_PATH + "/api/teams/" + encodeURIComponent(teamId) + "/splits", {
       cache: "no-store",
-      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(30000)]),
+      signal: abort.signal,
     })
       .then(async response => {
         if (!response.ok) throw new Error("Splits unavailable");
@@ -240,8 +248,12 @@ export function TeamRanges({ teamId }: { teamId: string }) {
         if (data.id !== teamId) throw new Error("Wrong team");
         if (!abort.signal.aborted) setResult({ id: teamId, data });
       })
-      .catch(() => { if (!abort.signal.aborted) setResult({ id: teamId, data: null }); });
-    return () => abort.abort();
+      .catch(() => { if (!abort.signal.aborted) setResult({ id: teamId, data: null }); })
+      .finally(() => window.clearTimeout(timer));
+    return () => {
+      window.clearTimeout(timer);
+      abort.abort();
+    };
   }, [teamId]);
 
   const team = result.id === teamId ? result.data : undefined;
@@ -251,6 +263,7 @@ export function TeamRanges({ teamId }: { teamId: string }) {
     return [team.currentSeason - 1, team.currentSeason];
   }, [team, selection]);
   const comparison = useComparison(team, years, expanded);
+  if (!teamId) return null;
   const split = comparison === "error" ? null : comparison;
   let status = "No complete home and away sample for the selected seasons.";
   if (team === undefined) status = "Loading team splits…";
