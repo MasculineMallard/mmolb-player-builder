@@ -57,7 +57,7 @@ export function EmptyState({ playerType }: EmptyStateProps) {
             {recentPlayers.slice(0, 3).map((p) => (
               <button
                 key={p.mmolbPlayerId}
-                onClick={() => importPlayer(p.mmolbPlayerId)}
+                onClick={() => void importPlayer(p.mmolbPlayerId)}
                 disabled={loading}
                 className="text-sm bg-secondary border border-border px-3 py-1.5 rounded-md hover:bg-secondary/80 transition-colors disabled:opacity-50"
               >

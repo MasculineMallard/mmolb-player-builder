@@ -66,4 +66,6 @@ function Gallery() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<Gallery />);
+const rootEl = document.getElementById("root");
+if (!rootEl) throw new Error("park-gallery: #root element missing");
+createRoot(rootEl).render(<Gallery />);

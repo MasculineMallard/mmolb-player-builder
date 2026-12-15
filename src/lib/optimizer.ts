@@ -128,9 +128,10 @@ export function computePitchChips(
   if (thrown.length === 0) return {};
   const map: Record<string, string[]> = {};
   for (const p of thrown) {
-    const stat = pitchTypesData[p]!.priority_stats!.find((candidate) => candidate !== "velocity");
-    if (!stat) continue;
-    const name = pitchTypesData[p]!.name ?? p.toUpperCase();
+    const data = pitchTypesData[p];
+    const stat = data?.priority_stats?.find((candidate) => candidate !== "velocity");
+    if (!data || !stat) continue;
+    const name = data.name ?? p.toUpperCase();
     (map[stat] ??= []).push(name);
   }
   return map;

@@ -191,7 +191,7 @@ function TeamBrowser({
   // Keyboard nav for team list
   const handleTeamSelect = useCallback(
     (index: number) => {
-      if (teams[index]) loadRoster(teams[index]);
+      if (teams[index]) void loadRoster(teams[index]);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [teams]
@@ -261,7 +261,7 @@ function TeamBrowser({
                   key={team.mmolbTeamId}
                   role="option"
                   aria-selected={i === teamNav.activeIndex}
-                  onClick={() => loadRoster(team)}
+                  onClick={() => void loadRoster(team)}
                   className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors ${
                     i === teamNav.activeIndex
                       ? "bg-primary/15 text-foreground"
@@ -376,9 +376,9 @@ export function PlayerSearch() {
       </div>
 
       {mode === "team" ? (
-        <TeamBrowser onSelect={importPlayer} disabled={importLoading} />
+        <TeamBrowser onSelect={(id) => void importPlayer(id)} disabled={importLoading} />
       ) : (
-        <NameSearch onSelect={importPlayer} disabled={importLoading} />
+        <NameSearch onSelect={(id) => void importPlayer(id)} disabled={importLoading} />
       )}
     </div>
   );

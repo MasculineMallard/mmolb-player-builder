@@ -174,7 +174,7 @@ describe("importPlayer", () => {
     mockFetch.mockReturnValueOnce(new Promise((r) => { resolveFetch = r; }));
 
     const importPromise = act(async () => {
-      usePlayerStore.getState().importPlayer("p1");
+      void usePlayerStore.getState().importPlayer("p1");
     });
 
     // loading should be true while fetch is pending
@@ -194,7 +194,7 @@ describe("importPlayer", () => {
 
     // Start first import (will be aborted)
     const firstImport = act(async () => {
-      usePlayerStore.getState().importPlayer("p1");
+      void usePlayerStore.getState().importPlayer("p1");
     });
 
     // Start second import (aborts first)

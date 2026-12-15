@@ -108,7 +108,8 @@ async function load(id: string): Promise<TeamSample> {
   const sample = { id, currentSeason: current, seasons };
   // Periodically re-read unchanged games in case play-by-play was corrected.
   if (games.length && sides.size === ids.length * 2) {
-    if (cache.size >= 128) cache.delete(cache.keys().next().value!);
+    const oldest = cache.keys().next().value;
+    if (cache.size >= 128 && oldest !== undefined) cache.delete(oldest);
     cache.set(id, { signature, sample, expires: Date.now() + 5 * 60_000 });
   }
   return sample;
