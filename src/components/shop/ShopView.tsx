@@ -65,13 +65,13 @@ export function ShopView({ forcePlayerType, toolName = "Super Slugger Sartoria",
     const archetypeKey = searchParams.get("archetype");
     if (playerId) {
       didAutoImport.current = true;
-      usePlayerStore.getState().importPlayer(playerId, archetypeKey);
+      void usePlayerStore.getState().importPlayer(playerId, archetypeKey);
       if (archetypeKey) {
         usePlayerStore.getState().setArchetypeId(archetypeKey);
       }
     } else if (player) {
       didAutoImport.current = true;
-      usePlayerStore.getState().importPlayer(player.mmolbPlayerId);
+      void usePlayerStore.getState().importPlayer(player.mmolbPlayerId);
     }
   }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -202,7 +202,7 @@ export function ShopView({ forcePlayerType, toolName = "Super Slugger Sartoria",
                 {recentPlayers.slice(0, 3).map((p) => (
                   <button
                     key={p.mmolbPlayerId}
-                    onClick={() => usePlayerStore.getState().importPlayer(p.mmolbPlayerId)}
+                    onClick={() => void usePlayerStore.getState().importPlayer(p.mmolbPlayerId)}
                     className="text-sm bg-secondary border border-border px-3 py-1.5 rounded-md hover:bg-secondary/80 transition-colors"
                   >
                     {p.teamEmoji && <span className="mr-1">{p.teamEmoji}</span>}

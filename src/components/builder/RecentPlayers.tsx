@@ -12,7 +12,7 @@ export function RecentPlayers() {
 
   const handleCompare = (p: RecentPlayer) => {
     if (p.mmolbPlayerId === player?.mmolbPlayerId) return;
-    importComparePlayer(p.mmolbPlayerId);
+    void importComparePlayer(p.mmolbPlayerId);
   };
 
   return (
@@ -31,7 +31,7 @@ export function RecentPlayers() {
               }`}
             >
               <button
-                onClick={() => importPlayer(p.mmolbPlayerId)}
+                onClick={() => void importPlayer(p.mmolbPlayerId)}
                 disabled={loading || isCurrent}
                 className="flex-1 text-left hover:text-primary transition-colors disabled:opacity-50 truncate"
               >

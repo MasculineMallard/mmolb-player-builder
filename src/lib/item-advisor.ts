@@ -176,7 +176,7 @@ export function analyzeStatNeeds(
   // API-sourced suffixed positions resolve, matching the evaluator/UI lookup.
   const rawPos = player.position;
   const basePos = rawPos?.replace(/\d+$/, "");
-  const posDef = basePos ? (positionDefense[basePos] ?? positionDefense[rawPos!]) : undefined;
+  const posDef = rawPos && basePos ? (positionDefense[basePos] ?? positionDefense[rawPos]) : undefined;
   const defWeights = posDef?.stat_weights ?? {};
 
   // Future defense bonus levels reduce defense urgency

@@ -55,7 +55,7 @@ export function useModifierLookup(): ModifierLookupState {
 
     function schedule(delay: number | null) {
       if (delay === null || cancelled) return;
-      refreshTimer = setTimeout(refresh, delay);
+      refreshTimer = setTimeout(() => void refresh(), delay);
     }
 
     async function refresh() {

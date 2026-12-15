@@ -205,7 +205,7 @@ export function PreseasonView({ initialTeam = null }: PreseasonViewProps) {
               <button
                 key={team.mmolbTeamId}
                 type="button"
-                onClick={() => loadTeam(team, dataWindow)}
+                onClick={() => void loadTeam(team, dataWindow)}
                 className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors hover:bg-muted"
               >
                 {team.emoji && <span>{team.emoji}</span>}
@@ -260,7 +260,7 @@ export function PreseasonView({ initialTeam = null }: PreseasonViewProps) {
               </div>
               <button
                 type="button"
-                onClick={() => loadTeam(selectedTeam, dataWindow, false)}
+                onClick={() => void loadTeam(selectedTeam, dataWindow, false)}
                 className="rounded-md border border-border bg-muted px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
               >
                 Refresh

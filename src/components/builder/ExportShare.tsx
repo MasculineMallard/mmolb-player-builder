@@ -157,9 +157,9 @@ export function ExportShare({ player, archetype }: ExportShareProps) {
 
   const buttons = (
     <>
-      <ActionButton label="Copy Link" onClick={handleCopyLink} state={linkState} />
-      <ActionButton label="Discord" onClick={handleCopyDiscord} state={discordState} />
-      <ActionButton label="Image" onClick={handleSaveImage} state={imageState} />
+      <ActionButton label="Copy Link" onClick={() => void handleCopyLink()} state={linkState} />
+      <ActionButton label="Discord" onClick={() => void handleCopyDiscord()} state={discordState} />
+      <ActionButton label="Image" onClick={() => void handleSaveImage()} state={imageState} />
     </>
   );
 

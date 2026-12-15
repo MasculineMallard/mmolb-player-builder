@@ -48,7 +48,7 @@ export function PlayerHeader({
           </span>
           <div className="flex items-center gap-1 shrink-0">
             <button
-              onClick={() => usePlayerStore.getState().refreshPlayer()}
+              onClick={() => void usePlayerStore.getState().refreshPlayer()}
               className="text-sm bg-muted text-muted-foreground hover:text-foreground px-2 sm:px-3 py-1 rounded-md border border-border hover:bg-muted/80 transition-colors"
               title="Refresh player data from MMOLB"
             >

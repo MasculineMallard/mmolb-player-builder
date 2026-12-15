@@ -222,7 +222,7 @@ export function MulchView() {
               <button
                 key={team.mmolbTeamId}
                 className="w-full text-left px-3 py-2 text-sm hover:bg-muted transition-colors flex items-center gap-2"
-                onClick={() => loadAndEvaluate(team)}
+                onClick={() => void loadAndEvaluate(team)}
               >
                 {team.emoji && <span>{team.emoji}</span>}
                 <span>{team.location} {team.name}</span>
@@ -281,14 +281,14 @@ export function MulchView() {
             <div className="ml-auto flex items-center gap-2">
               <GlossaryButton />
               <button
-                onClick={() => selectedTeam && loadAndEvaluate(selectedTeam)}
+                onClick={() => { if (selectedTeam) void loadAndEvaluate(selectedTeam); }}
                 className="text-xs bg-muted text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-md border border-border transition-colors"
                 title="Refresh roster data from MMOLB"
               >
                 Refresh
               </button>
               <button
-                onClick={copyReport}
+                onClick={() => void copyReport()}
                 className="text-xs bg-muted text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-md border border-border transition-colors"
               >
                 {copied ? "Copied!" : "Copy Report"}

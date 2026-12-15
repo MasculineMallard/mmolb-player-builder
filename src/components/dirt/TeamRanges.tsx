@@ -272,7 +272,7 @@ export function TeamRanges({ teamId }: { teamId: string | null }) {
   const { layout, value: comparison } = useComparison(team, years, expanded);
   if (!teamId) return null;
   const showResults = !!comparison && comparison !== "error";
-  const games = (side: "home" | "away") => years.reduce((sum, year) => sum + team!.seasons[year][side], 0);
+  const games = (sample: TeamSample, side: "home" | "away") => years.reduce((sum, year) => sum + sample.seasons[year][side], 0);
   let status = "No complete home and away sample for the selected seasons.";
   if (team === undefined) status = "Loading team splits…";
   else if (!team || comparison === "error") status = "Team splits unavailable. Try reloading in a moment.";
@@ -282,7 +282,7 @@ export function TeamRanges({ teamId }: { teamId: string | null }) {
       <div className={s.header}>
         <div className={s.title}>
           <h3>Home vs. away</h3>
-          {team && <span>{games("home")} home · {games("away")} away</span>}
+          {team && <span>{games(team, "home")} home · {games(team, "away")} away</span>}
           <div className={s.profiles} role="group" aria-label="Stat selection">
             <button type="button" aria-pressed={!expanded} onClick={() => setExpanded(false)}>Standard</button>
             <button type="button" aria-pressed={expanded} onClick={() => setExpanded(true)}>Expanded</button>

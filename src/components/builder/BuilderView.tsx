@@ -29,14 +29,14 @@ export function BuilderView({ playerType }: BuilderViewProps) {
 
     if (playerId) {
       didAutoImport.current = true;
-      usePlayerStore.getState().importPlayer(playerId, archetypeKey);
+      void usePlayerStore.getState().importPlayer(playerId, archetypeKey);
       if (archetypeKey) {
         usePlayerStore.getState().setArchetypeId(archetypeKey);
       }
     } else if (player) {
       // Refresh persisted player to get latest stats
       didAutoImport.current = true;
-      usePlayerStore.getState().importPlayer(player.mmolbPlayerId);
+      void usePlayerStore.getState().importPlayer(player.mmolbPlayerId);
     }
   }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
 

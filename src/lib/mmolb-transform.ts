@@ -103,8 +103,9 @@ function filterPreRecompRecords(
   raw: MmolbApiPlayer,
   records: MmolbApiPlayerRecord[],
 ): MmolbApiPlayerRecord[] {
-  if (raw.Birthseason == null || records.length === 0) return records;
-  return records.filter((r) => r.Season >= raw.Birthseason!);
+  const birthseason = raw.Birthseason;
+  if (birthseason == null || records.length === 0) return records;
+  return records.filter((r) => r.Season >= birthseason);
 }
 
 /**
@@ -152,7 +153,8 @@ export function wasRecompedThisSeason(
   if (bd == null) return false;
   if (typeof bd === "number" && bd <= 1) return false;
   if (bd === "Preseason") return false;
-  if (raw.Birthseason == null) return false;
+  const birthseason = raw.Birthseason;
+  if (birthseason == null) return false;
 
   // Derive current season number from playerrecord if possible
   let currentSeasonNumber: number | undefined;
@@ -160,9 +162,9 @@ export function wasRecompedThisSeason(
     const match = playerRecords.find((r) => r.SeasonID === currentSeasonId);
     if (match) currentSeasonNumber = match.Season;
   }
-  if (raw.Birthseason !== currentSeasonNumber) return false;
+  if (!playerRecords || birthseason !== currentSeasonNumber) return false;
 
-  return playerRecords!.some((r) => r.Season < raw.Birthseason!);
+  return playerRecords.some((r) => r.Season < birthseason);
 }
 
 /** A feed event saying "X was Recomposed into Y". */
