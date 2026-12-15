@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fixture from "@/lib/__tests__/__fixtures__/ballparks-cricket-clover-2026-12-08.json";
 import { PROBABLE_DEFAULT, summarizeParks, type BallparkTeam, type LiveBallpark } from "@/lib/ballpark";
@@ -242,16 +242,75 @@ describe("DirtDiaryView", () => {
     expect(within(row).getByTitle("Game-wide max").textContent).toBe("90K");
   });
 
-  it("leaves the ranges alone when the live team now plays in another league", async () => {
+  it("follows a team that moved league since the list was read, and stays there for the next pick", async () => {
     const pueblo = cricket.find((t) => t.id === PUEBLO);
     if (!pueblo?.config) throw new Error("fixture needs Pueblo's customized park");
+    // Listed in Cricket, but the game now has Pueblo in Clover with 90K lights (Clover's listed max is 80K).
     liveOverrides = { [PUEBLO]: { ...pueblo, leagueId: CLOVER, config: { ...pueblo.config, lighting: 90000 } } };
     search.value = `league=${CRICKET}&team=${PUEBLO}`;
     render(<DirtDiaryView />);
-    const row = await screen.findByTestId("range-lighting");
-    await waitFor(() => expect(within(row).getByTestId("park-value").textContent).toBe("90K"));
-    // Cricket's span still describes Cricket's listed parks; the moved team's live lights don't join it.
-    expect(within(row).getByTitle("League min / avg / max").textContent).toMatch(/\/80K$/);
+
+    const leagueSelect = screen.getByLabelText("Select league");
+    if (!(leagueSelect instanceof HTMLSelectElement)) throw new Error("league picker should be a select");
+    await waitFor(() => expect(leagueSelect.value).toBe(CLOVER));
+    await waitFor(() => expect(window.location.search).toBe(`?league=${CLOVER}&team=${PUEBLO}`));
+    expect(screen.getByRole("heading", { level: 2, name: "State Fairgrounds" })).toBeTruthy();
+    const row = screen.getByTestId("range-lighting");
+    expect(within(row).getByTestId("park-value").textContent).toBe("90K");
+    expect(within(row).getByTitle("League min / avg / max").textContent).toMatch(/\/90K$/);
+    const teamSelect = screen.getByLabelText("Select team ballpark");
+    if (!(teamSelect instanceof HTMLSelectElement)) throw new Error("team picker should be a select");
+    expect(teamSelect.value).toBe(PUEBLO);
+
+    // Picking a Clover team next stays in Clover, even though the URL's league said Cricket.
+    fireEvent.change(teamSelect, { target: { value: clover[0].id } });
+    await waitFor(() => expect(window.location.search).toBe(`?league=${CLOVER}&team=${clover[0].id}`));
+    expect(leagueSelect.value).toBe(CLOVER);
+  });
+
+  it("reuses a live read for a minute, then reads again, and keeps the last good read if that fails", async () => {
+    const pueblo = cricket.find((t) => t.id === PUEBLO);
+    const other = cricket.find((t) => t.id !== PUEBLO && t.config);
+    if (!pueblo?.config || !other?.ballparkName) throw new Error("fixture needs Pueblo and a second customized park");
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const url = `/pop/api/teams/${PUEBLO}/ballpark`;
+    const puebloReads = () => fetchMock.mock.calls.filter(([u]) => u === url).length;
+    search.value = `league=${CRICKET}&team=${PUEBLO}`;
+    render(<DirtDiaryView />);
+    await waitFor(() => expect(screen.getAllByTestId("relic-icon")).toHaveLength(4));
+    const select = screen.getByLabelText("Select team ballpark");
+    const away = async () => {
+      fireEvent.change(select, { target: { value: other.id } });
+      await screen.findByRole("heading", { level: 2, name: other.ballparkName ?? "" });
+    };
+    const lighting = () => within(screen.getByTestId("range-lighting")).getByTestId("park-value").textContent;
+
+    now.mockReturnValue(1_000_000 + 30_000);
+    await away();
+    fireEvent.change(select, { target: { value: PUEBLO } });
+    await screen.findByRole("heading", { level: 2, name: "State Fairgrounds" });
+    expect(puebloReads()).toBe(1);
+
+    liveOverrides = { [PUEBLO]: { ...pueblo, config: { ...pueblo.config, lighting: 70000 } } };
+    now.mockReturnValue(1_000_000 + 120_000);
+    await away();
+    fireEvent.change(select, { target: { value: PUEBLO } });
+    await waitFor(() => expect(lighting()).toBe("70K"));
+    expect(puebloReads()).toBe(2);
+
+    fetchMock.mockImplementation(async (u: string) => (u === url ? { ok: false, status: 500, json: async () => ({}) } : serve(u)));
+    now.mockReturnValue(1_000_000 + 240_000);
+    await away();
+    fireEvent.change(select, { target: { value: PUEBLO } });
+    await waitFor(() => expect(puebloReads()).toBe(3));
+    // Let the failed read settle before checking that it kept the last good one.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await screen.findByRole("heading", { level: 2, name: "State Fairgrounds" });
+    expect(lighting()).toBe("70K");
+    expect(screen.getAllByTestId("relic-icon")).toHaveLength(4);
+    now.mockRestore();
   });
 
   it("names the live team in the picker and moves a newly customized park out of the default group", async () => {
@@ -320,7 +379,8 @@ describe("DirtDiaryView", () => {
     render(<DirtDiaryView />);
     expect(await screen.findByText("No weather relics equipped.")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: other.ballparkName! })).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledWith(`/pop/api/teams/${other.id}/ballpark`, expect.anything());
+    // no-cache: a live read must reach the server, never a stale browser copy.
+    expect(fetchMock).toHaveBeenCalledWith(`/pop/api/teams/${other.id}/ballpark`, expect.objectContaining({ cache: "no-cache" }));
   });
 
   it("draws an uncustomized park as the probable default", async () => {

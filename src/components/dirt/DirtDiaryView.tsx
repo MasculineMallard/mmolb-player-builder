@@ -26,7 +26,7 @@ const WALL_STYLES: Array<{ value: FenceStyle; label: string }> = [
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 type LiveEntry = { status: "ready"; team: LiveBallpark } | { status: "error" };
-// The team route's own cache is 60 seconds, so a newer read would return the same doc.
+// A picked park's live read is reused for a minute before picking it again reads it anew.
 const LIVE_TTL_MS = 60 * 1000;
 
 export function fullTeamName(team: Pick<BallparkTeam, "location" | "name">): string {
@@ -79,11 +79,17 @@ export function DirtDiaryView() {
     };
   }, []);
 
-  // The URL's league, else the league holding the URL's team, else the Badgers' league, else Pineapple, else any league with parks.
+  // The picked team's live doc, once read. It names the team's league now, which can be newer than the list.
+  const pickedLive = teamId ? live[teamId] : undefined;
+  const picked = pickedLive?.status === "ready" ? pickedLive.team : null;
+
+  // The picked team's live league, else the URL's league, else the league holding the URL's team, else the Badgers'
+  // league, else Pineapple, else any league with parks.
   const league = useMemo(() => {
     if (!payload || payload.leagues.length === 0) return null;
     const holding = (id: string | null) => (id ? payload.leagues.find((l) => l.teams.some((t) => t.id === id)) : undefined);
     return (
+      (picked ? payload.leagues.find((l) => l.id === picked.leagueId) : undefined) ??
       payload.leagues.find((l) => l.id === leagueId) ??
       holding(teamId) ??
       holding(DEFAULT_TEAM) ??
@@ -91,9 +97,15 @@ export function DirtDiaryView() {
       payload.leagues.find((l) => l.teams.length > 0) ??
       payload.leagues[0]
     );
-  }, [payload, leagueId, teamId]);
+  }, [payload, leagueId, teamId, picked]);
 
-  const row = league ? (league.teams.find((t) => t.id === teamId) ?? league.teams.find((t) => t.id === defaultTeamId(league)) ?? null) : null;
+  // A team that moved here after the list was read isn't in it yet; its live doc stands in.
+  const row = league
+    ? (league.teams.find((t) => t.id === teamId) ??
+      (picked?.leagueId === league.id ? picked : undefined) ??
+      league.teams.find((t) => t.id === defaultTeamId(league)) ??
+      null)
+    : null;
   const selectedTeamId = row?.id ?? null;
 
   // League and team live in the URL (?league=&team=) so a park can be shared.
@@ -117,7 +129,8 @@ export function DirtDiaryView() {
     const readAt = liveReadAt.current[id];
     if (readAt !== undefined && Date.now() - readAt < LIVE_TTL_MS) return;
     let cancelled = false;
-    fetch(`${BASE_PATH}/api/teams/${encodeURIComponent(id)}/ballpark`, { signal: AbortSignal.timeout(30000) })
+    // no-cache: the browser must check with the server, never hand back a stale copy as a fresh read.
+    fetch(`${BASE_PATH}/api/teams/${encodeURIComponent(id)}/ballpark`, { cache: "no-cache", signal: AbortSignal.timeout(30000) })
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status));
         const team = (await res.json()) as LiveBallpark;
@@ -133,14 +146,14 @@ export function DirtDiaryView() {
     };
   }, [selectedTeamId]);
 
-  // The league list can be up to 15 minutes old. While the selected team is still in this league, its live
-  // doc replaces the listed one in the picker, ranges and surface counts, so its park always sits inside the span.
+  // The league list can be up to 15 minutes old. The selected team's live doc replaces (or, after a move, joins)
+  // the listed teams in the picker, ranges and surface counts, so its park always sits inside its league's span.
   const liveTeam = liveEntry?.status === "ready" ? liveEntry.team : null;
   const foldIn = liveTeam && league && liveTeam.leagueId === league.id ? liveTeam : null;
-  const leagueTeams = useMemo(
-    () => (league?.teams ?? []).map((t) => (foldIn && t.id === foldIn.id ? foldIn : t)),
-    [league, foldIn],
-  );
+  const leagueTeams = useMemo(() => {
+    const teams = (league?.teams ?? []).map((t) => (foldIn && t.id === foldIn.id ? foldIn : t));
+    return foldIn && !teams.includes(foldIn) ? [...teams, foldIn] : teams;
+  }, [league, foldIn]);
   const groups = useMemo(() => splitTeams(leagueTeams), [leagueTeams]);
 
   const header = (
@@ -210,7 +223,9 @@ export function DirtDiaryView() {
   const teamLabel = isDefault ? "Probable default" : team?.ballparkName || (team ? fullTeamName(team) : "");
   const sum = foldIn ? summarizeParks(leagueTeams) : league.summary;
   const gameRanges = foldIn
-    ? summarizeParks(payload.leagues.flatMap((l) => (l.id === league.id ? leagueTeams : l.teams))).ranges
+    ? summarizeParks(
+        payload.leagues.flatMap((l) => (l.id === league.id ? leagueTeams : l.teams.filter((t) => t.id !== foldIn.id))),
+      ).ranges
     : payload.game.ranges;
 
   return (
@@ -239,7 +254,11 @@ export function DirtDiaryView() {
                 aria-label="Select team ballpark"
                 value={selectedTeamId ?? ""}
                 disabled={league.teams.length === 0}
-                onChange={(e) => setTeamId(e.target.value)}
+                onChange={(e) => {
+                  // Pin the league on screen: it may have been reached by following a moved team, not the league picker.
+                  setLeagueId(league.id);
+                  setTeamId(e.target.value);
+                }}
               >
                 {groups.custom.length > 0 && (
                   <optgroup label={`Customized parks (${groups.custom.length})`}>

@@ -201,20 +201,66 @@ describe("GET /api/ballparks", () => {
     expect(teams).toHaveLength(22);
   });
 
-  it("lets the team's own doc settle a team listed by two leagues", async () => {
+  // Baseball is read before Cricket, so each case catches a "first list wins" or "last list wins" shortcut.
+  it.each([
+    { owner: CRICKET, other: BASEBALL },
+    { owner: BASEBALL, other: CRICKET },
+  ])("lets the team's own doc settle a team listed by two leagues ($owner)", async ({ owner, other }) => {
     const world = fixtureWorld();
     world.leagues[BASEBALL].Teams.push(PUEBLO); // listed in Baseball and Cricket at once
     mockSources(world);
     const pueblo = world.docs.find((d) => d._id === PUEBLO);
     if (!pueblo) throw new Error("fixture needs Pueblo");
-    fetchTeamBallpark.mockResolvedValue({ ...pueblo, League: CRICKET, BallparkRelics: [] });
+    fetchTeamBallpark.mockResolvedValue({ ...pueblo, League: owner, BallparkRelics: [] });
     const { GET } = await import("../ballparks/route");
     const body = await (await GET(req("/api/ballparks"))).json();
 
     const listed = (id: string) => body.leagues.find((l: { id: string }) => l.id === id).teams.map((t: BallparkTeam) => t.id);
     expect(fetchTeamBallpark).toHaveBeenCalledWith(PUEBLO);
-    expect(listed(CRICKET)).toContain(PUEBLO);
-    expect(listed(BASEBALL)).not.toContain(PUEBLO);
+    expect(listed(owner)).toContain(PUEBLO);
+    expect(listed(other)).not.toContain(PUEBLO);
+  });
+
+  it("leaves out a rechecked team whose doc names an unlisted league, or isn't the team asked for", async () => {
+    const world = fixtureWorld();
+    world.leagues[BASEBALL].Teams.push(PUEBLO);
+    const left = cricket.find((t) => t.config && t.id !== PUEBLO);
+    if (!left) throw new Error("fixture needs a customized Cricket park other than Pueblo");
+    world.docs = world.docs.filter((d) => d._id !== left.id);
+    mockSources(world);
+    const pueblo = world.docs.find((d) => d._id === PUEBLO);
+    if (!pueblo) throw new Error("fixture needs Pueblo");
+    fetchTeamBallpark.mockImplementation(async (id: string) =>
+      id === PUEBLO
+        ? { ...pueblo, League: SUPERSTAR, BallparkRelics: [] }
+        : { ...pueblo, League: CRICKET, BallparkRelics: [] }, // wrong team back for the left-out one
+    );
+    const { GET } = await import("../ballparks/route");
+    const body = await (await GET(req("/api/ballparks"))).json();
+
+    const all = body.leagues.flatMap((l: { teams: BallparkTeam[] }) => l.teams.map((t) => t.id));
+    expect(all).not.toContain(PUEBLO);
+    expect(all).not.toContain(left.id);
+    expect(all).toHaveLength(29);
+  });
+
+  it("keeps the last good copy when a one-by-one read fails for a reason other than 404", async () => {
+    mockSources();
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { GET } = await import("../ballparks/route");
+    const first = await (await GET(req("/api/ballparks"))).json();
+
+    const world = fixtureWorld();
+    world.docs = world.docs.filter((d) => d._id !== PUEBLO);
+    mockSources(world);
+    fetchTeamBallpark.mockRejectedValue(new Error("timeout"));
+    now.mockReturnValue(1_000_000 + 16 * 60 * 1000);
+    const res = await GET(req("/api/ballparks"));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.asOf).toBe(first.asOf);
+    expect(body.leagues.find((l: { id: string }) => l.id === CRICKET).teams.map((t: BallparkTeam) => t.id)).toContain(PUEBLO);
   });
 
   it("refuses a bulk reply missing more than 20 teams instead of shrinking the leagues", async () => {

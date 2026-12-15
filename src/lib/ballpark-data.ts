@@ -102,10 +102,11 @@ async function load(): Promise<BallparksPayload> {
     ),
   );
   singles.forEach((doc, i) => {
-    if (!doc) return;
-    const listed = listedIn.get(recheck[i]) ?? [];
+    // Only the team asked for, placed only in a league the game lists; anything else (a Superstar or brand-new
+    // league) stays out rather than being guessed into a list.
+    if (!doc || doc._id !== recheck[i] || !leagueIds.includes(doc.League)) return;
     docs.set(doc._id, doc);
-    leagueOf.set(doc._id, leagueIds.includes(doc.League) ? doc.League : listed[0]);
+    leagueOf.set(doc._id, doc.League);
   });
 
   const byLeague = new Map<string, BallparkTeam[]>();

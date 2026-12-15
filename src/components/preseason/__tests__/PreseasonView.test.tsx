@@ -116,8 +116,13 @@ function batter(id: string, index: number): PreseasonPlayerData {
   };
 }
 
+/** A PreseasonView with its own copy of the page-wide season value, so no earlier test's season leaks in. */
+async function freshPreseasonView() {
+  vi.resetModules();
+  return (await import("../PreseasonView")).PreseasonView;
+}
+
 describe("PreseasonView tabs", () => {
-  // Runs first on purpose: the shared season value is still unknown in this file's fresh module.
   it("says This season when neither the game nor the roster names one", async () => {
     const players = Array.from({ length: 9 }, (_, index) => batter(`b${index + 1}`, index));
     vi.stubGlobal("fetch", vi.fn().mockImplementation((input: RequestInfo | URL) => Promise.resolve(
@@ -126,7 +131,8 @@ describe("PreseasonView tabs", () => {
         : { ok: true, json: async () => players, headers: { get: () => null } },
     )));
 
-    render(<PreseasonView />);
+    const FreshView = await freshPreseasonView();
+    render(<FreshView />);
     fireEvent.click(screen.getByRole("button", { name: /Fixture Foxes/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Current Season" }));
     expect(await screen.findByText(/This season Regular Season uses higher minimums of/)).toBeTruthy();
@@ -176,7 +182,8 @@ describe("PreseasonView tabs", () => {
         : { ok: true, json: async () => players, headers: { get: () => null } },
     )));
 
-    render(<PreseasonView />);
+    const FreshView = await freshPreseasonView();
+    render(<FreshView />);
     fireEvent.click(screen.getByRole("button", { name: /Fixture Foxes/ }));
     expect(await screen.findByRole("button", { name: "Current Season · S18" })).toBeTruthy();
     expect(screen.queryByText(/S17|Season 17/)).toBeNull();
