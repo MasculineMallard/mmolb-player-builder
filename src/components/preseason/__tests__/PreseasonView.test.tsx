@@ -116,7 +116,29 @@ function batter(id: string, index: number): PreseasonPlayerData {
   };
 }
 
+/** A PreseasonView with its own copy of the page-wide season value, so no earlier test's season leaks in. */
+async function freshPreseasonView() {
+  vi.resetModules();
+  return (await import("../PreseasonView")).PreseasonView;
+}
+
 describe("PreseasonView tabs", () => {
+  it("says This season when neither the game nor the roster names one", async () => {
+    const players = Array.from({ length: 9 }, (_, index) => batter(`b${index + 1}`, index));
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((input: RequestInfo | URL) => Promise.resolve(
+      String(input).endsWith("/api/season")
+        ? { ok: false, json: async () => ({}) }
+        : { ok: true, json: async () => players, headers: { get: () => null } },
+    )));
+
+    const FreshView = await freshPreseasonView();
+    render(<FreshView />);
+    fireEvent.click(screen.getByRole("button", { name: /Fixture Foxes/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Current Season" }));
+    expect(await screen.findByText(/This season Regular Season uses higher minimums of/)).toBeTruthy();
+    expect(screen.queryByText(/Season 1\d|S1\d/)).toBeNull();
+  });
+
   it("switches to the regular window, keeps the active tab, and explains the higher thresholds", async () => {
     const offseasonPlayers = Array.from({ length: 9 }, (_, index) => batter(`b${index + 1}`, index));
     const regularPlayers = offseasonPlayers.map((entry) => ({
@@ -124,11 +146,14 @@ describe("PreseasonView tabs", () => {
       preseasonBatting: entry.preseasonBatting ? { ...entry.preseasonBatting, PA: 100, AB: 100 } : null,
       sampleSize: { ...entry.sampleSize, PA: 100 },
     }));
-    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => Promise.resolve({
-      ok: true,
-      json: async () => String(input).includes("window=regular") ? regularPlayers : offseasonPlayers,
-      headers: { get: (name: string) => name === "X-MMOLB-Season-Number" ? "16" : "Offseason" },
-    }));
+    // The game says 18 but the roster's records say 16: the roster's season wins for its own data.
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => Promise.resolve(
+      String(input).endsWith("/api/season") ? { ok: true, json: async () => ({ season: 18 }) } : {
+        ok: true,
+        json: async () => String(input).includes("window=regular") ? regularPlayers : offseasonPlayers,
+        headers: { get: (name: string) => name === "X-MMOLB-Season-Number" ? "16" : "Offseason" },
+      },
+    ));
     vi.stubGlobal("fetch", fetchMock);
 
     render(<PreseasonView />);
@@ -147,6 +172,21 @@ describe("PreseasonView tabs", () => {
     expect(plotterRequests()[1]).toContain("window=regular");
     expect(screen.getByText(/Season 16 Regular Season uses higher minimums of/).textContent).toContain("25 IP");
     expect(screen.getByText(/Season 16 Regular Season uses higher minimums of/).textContent).toContain("100 PA");
+  });
+
+  it("labels the Current Season with the live season when the roster response doesn't name one", async () => {
+    const players = Array.from({ length: 9 }, (_, index) => batter(`b${index + 1}`, index));
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((input: RequestInfo | URL) => Promise.resolve(
+      String(input).endsWith("/api/season")
+        ? { ok: true, json: async () => ({ season: 18 }) }
+        : { ok: true, json: async () => players, headers: { get: () => null } },
+    )));
+
+    const FreshView = await freshPreseasonView();
+    render(<FreshView />);
+    fireEvent.click(screen.getByRole("button", { name: /Fixture Foxes/ }));
+    expect(await screen.findByRole("button", { name: "Current Season · S18" })).toBeTruthy();
+    expect(screen.queryByText(/S17|Season 17/)).toBeNull();
   });
 
   it("supports arrow navigation and preserves a forced starter across tabs", async () => {

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { BallparkTeam, LiveBallpark } from "@/lib/ballpark";
+import { summarizeParks, type BallparkTeam, type LiveBallpark } from "@/lib/ballpark";
 import type { BallparkLeague, BallparksPayload } from "@/lib/ballpark-data";
 import { BASE_PATH } from "@/lib/constants";
 import type { FenceStyle } from "@/lib/park-geometry";
@@ -26,6 +26,8 @@ const WALL_STYLES: Array<{ value: FenceStyle; label: string }> = [
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 type LiveEntry = { status: "ready"; team: LiveBallpark } | { status: "error" };
+// A picked park's live read is reused for a minute before picking it again reads it anew.
+const LIVE_TTL_MS = 60 * 1000;
 
 export function fullTeamName(team: Pick<BallparkTeam, "location" | "name">): string {
   return [team.location, team.name].filter(Boolean).join(" ");
@@ -46,10 +48,30 @@ function splitTeams(teams: BallparkTeam[]): { custom: BallparkTeam[]; def: Ballp
   };
 }
 
-function defaultTeamId(league: BallparkLeague): string | null {
-  if (league.teams.some((t) => t.id === DEFAULT_TEAM)) return DEFAULT_TEAM;
-  const { custom, def } = splitTeams(league.teams);
-  return custom[0]?.id ?? def[0]?.id ?? null;
+// Who plays in a league as best known: its listed teams (as last read live, if read) less those whose live read puts
+// them in another listed league, plus those whose live read puts them here. A live read naming a league that isn't
+// listed can't be placed, so that team stays where the list has it, as listed.
+function teamsIn(league: BallparkLeague, live: Record<string, LiveEntry>, listed: Set<string>): BallparkTeam[] {
+  const teams: BallparkTeam[] = [];
+  for (const t of league.teams) {
+    const e = live[t.id];
+    if (e?.status !== "ready" || !listed.has(e.team.leagueId)) teams.push(t);
+    else if (e.team.leagueId === league.id) teams.push(e.team);
+  }
+  for (const e of Object.values(live)) {
+    if (e.status === "ready" && e.team.leagueId === league.id && !league.teams.some((t) => t.id === e.team.id)) {
+      teams.push(e.team);
+    }
+  }
+  return teams;
+}
+
+// A league's opening team: the Badgers if they play there, else its top park.
+function defaultTeam(teams: BallparkTeam[]): BallparkTeam | null {
+  const badgers = teams.find((t) => t.id === DEFAULT_TEAM);
+  if (badgers) return badgers;
+  const { custom, def } = splitTeams(teams);
+  return custom[0] ?? def[0] ?? null;
 }
 
 export function DirtDiaryView() {
@@ -77,22 +99,38 @@ export function DirtDiaryView() {
     };
   }, []);
 
-  // The URL's league, else the league holding the URL's team, else the Badgers' league, else Pineapple, else any league with parks.
+  // A named team (link or team picker), or the Badgers when no league was chosen, goes wherever the game has it now.
+  // A league chosen by link or league picker stays put: its opening team skips teams known to have left it.
+  const chosenLeague = payload?.leagues.find((l) => l.id === leagueId);
+  const wantTeam = teamId ?? (chosenLeague ? null : DEFAULT_TEAM);
+  // That team's live doc, once read. It names the team's league now, which can be newer than the list.
+  const pickedLive = wantTeam ? live[wantTeam] : undefined;
+  const picked = pickedLive?.status === "ready" ? pickedLive.team : null;
+
+  // The team's live league, else the league listing it, else the chosen league, else Pineapple, else any league
+  // with parks.
   const league = useMemo(() => {
     if (!payload || payload.leagues.length === 0) return null;
-    const holding = (id: string | null) => (id ? payload.leagues.find((l) => l.teams.some((t) => t.id === id)) : undefined);
     return (
-      payload.leagues.find((l) => l.id === leagueId) ??
-      holding(teamId) ??
-      holding(DEFAULT_TEAM) ??
+      (picked ? payload.leagues.find((l) => l.id === picked.leagueId) : undefined) ??
+      (wantTeam ? payload.leagues.find((l) => l.teams.some((t) => t.id === wantTeam)) : undefined) ??
+      chosenLeague ??
       payload.leagues.find((l) => l.name === DEFAULT_LEAGUE_NAME && l.teams.length > 0) ??
       payload.leagues.find((l) => l.teams.length > 0) ??
       payload.leagues[0]
     );
-  }, [payload, leagueId, teamId]);
+  }, [payload, wantTeam, chosenLeague, picked]);
 
-  const groups = useMemo(() => splitTeams(league?.teams ?? []), [league]);
-  const row = league ? (league.teams.find((t) => t.id === teamId) ?? league.teams.find((t) => t.id === defaultTeamId(league)) ?? null) : null;
+  const listed = useMemo(() => new Set(payload?.leagues.map((l) => l.id)), [payload]);
+  const here = useMemo(() => (league ? teamsIn(league, live, listed) : []), [league, live, listed]);
+  // A team that moved here after the list was read isn't in it yet; its live doc stands in.
+  const row = useMemo(
+    () =>
+      league
+        ? (league.teams.find((t) => t.id === wantTeam) ?? (picked?.leagueId === league.id ? picked : undefined) ?? defaultTeam(here))
+        : null,
+    [league, wantTeam, picked, here],
+  );
   const selectedTeamId = row?.id ?? null;
 
   // League and team live in the URL (?league=&team=) so a park can be shared.
@@ -106,25 +144,38 @@ export function DirtDiaryView() {
     if (next !== window.location.search) window.history.replaceState(window.history.state, "", next);
   }, [league, selectedTeamId]);
 
-  // The park card reads the game API live (MMOLDB lags about a day) and carries the relics.
+  // The park card reads the game API live and carries the relics. Picking a team again retries a
+  // failed read and redoes one more than a minute old; a failed redo keeps the last good read.
   const liveEntry = selectedTeamId ? live[selectedTeamId] : undefined;
+  const liveReadAt = useRef<Record<string, number>>({});
   useEffect(() => {
-    if (!selectedTeamId || liveEntry) return;
-    let cancelled = false;
+    if (!selectedTeamId) return;
     const id = selectedTeamId;
-    fetch(`${BASE_PATH}/api/teams/${encodeURIComponent(id)}/ballpark`, { signal: AbortSignal.timeout(30000) })
+    const readAt = liveReadAt.current[id];
+    if (readAt !== undefined && Date.now() - readAt < LIVE_TTL_MS) return;
+    let cancelled = false;
+    // no-cache: the browser must check with the server, never hand back a stale copy as a fresh read.
+    fetch(`${BASE_PATH}/api/teams/${encodeURIComponent(id)}/ballpark`, { cache: "no-cache", signal: AbortSignal.timeout(30000) })
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status));
         const team = (await res.json()) as LiveBallpark;
-        if (!cancelled) setLive((cur) => ({ ...cur, [id]: { status: "ready", team } }));
+        if (cancelled) return;
+        liveReadAt.current[id] = Date.now();
+        setLive((cur) => ({ ...cur, [id]: { status: "ready", team } }));
       })
       .catch(() => {
-        if (!cancelled) setLive((cur) => ({ ...cur, [id]: { status: "error" } }));
+        if (!cancelled) setLive((cur) => (cur[id]?.status === "ready" ? cur : { ...cur, [id]: { status: "error" } }));
       });
     return () => {
       cancelled = true;
     };
-  }, [selectedTeamId, liveEntry]);
+  }, [selectedTeamId]);
+
+  // The league list can be up to 15 minutes old. The picker, ranges and surface counts all take in who plays here as
+  // best known (live reads included), which always holds the team on screen, so its park sits inside its league's span.
+  const liveTeam = liveEntry?.status === "ready" ? liveEntry.team : null;
+  const foldIn = liveTeam && league && liveTeam.leagueId === league.id ? liveTeam : null;
+  const groups = useMemo(() => splitTeams(here), [here]);
 
   const header = (
     <div className={s["title-row"]}>
@@ -182,8 +233,8 @@ export function DirtDiaryView() {
     );
   }
 
-  const liveTeam = liveEntry?.status === "ready" ? liveEntry.team : null;
-  const team: BallparkTeam | null = liveTeam ?? row;
+  // A live doc naming a league that isn't listed can't be placed against any league's ranges; the listed park stands.
+  const team: BallparkTeam | null = foldIn ?? row;
   const relicState: RelicState = !liveEntry
     ? { status: "loading" }
     : liveEntry.status === "error"
@@ -192,7 +243,11 @@ export function DirtDiaryView() {
   const isDefault = !team?.config;
   const park = team?.config ?? payload.probableDefault;
   const teamLabel = isDefault ? "Probable default" : team?.ballparkName || (team ? fullTeamName(team) : "");
-  const sum = league.summary;
+  // Other leagues also count by best-known membership, so a moved team is counted once, in its new league.
+  const sum = summarizeParks(here);
+  const gameRanges = summarizeParks(
+    payload.leagues.flatMap((l) => (l.id === league.id ? here : teamsIn(l, live, listed))),
+  ).ranges;
 
   return (
     <div className={s.root}>
@@ -203,7 +258,7 @@ export function DirtDiaryView() {
           <h2 id="league-ranges-heading" className={s["card-heading"]}>League ranges</h2>
           <span className={s["card-meta"]}>Game-wide scale &middot; league min / avg / max</span>
         </div>
-        <LeagueRanges game={payload.game.ranges} league={sum.ranges} park={park} isDefault={isDefault} teamLabel={teamLabel} />
+        <LeagueRanges game={gameRanges} league={sum.ranges} park={park} isDefault={isDefault} teamLabel={teamLabel} />
       </section>
 
       <section className={`${s.card} ${s["ballpark-card"]}`} aria-labelledby="ballpark-title">
@@ -219,8 +274,12 @@ export function DirtDiaryView() {
                 className={s["team-select"]}
                 aria-label="Select team ballpark"
                 value={selectedTeamId ?? ""}
-                disabled={league.teams.length === 0}
-                onChange={(e) => setTeamId(e.target.value)}
+                disabled={groups.custom.length + groups.def.length === 0}
+                onChange={(e) => {
+                  // Pin the league on screen: it may have been reached by following a moved team, not the league picker.
+                  setLeagueId(league.id);
+                  setTeamId(e.target.value);
+                }}
               >
                 {groups.custom.length > 0 && (
                   <optgroup label={`Customized parks (${groups.custom.length})`}>

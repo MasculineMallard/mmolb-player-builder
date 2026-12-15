@@ -188,6 +188,27 @@ export function fetchTeamBallpark(id: string): Promise<MmolbApiTeamBallpark> {
   return apiFetch<MmolbApiTeamBallpark>(`/team/${id}`);
 }
 
+/** A team doc from the bulk /teams endpoint: the same fields minus League and relics. */
+export type MmolbApiTeamBrief = Omit<MmolbApiTeamBallpark, "League" | "BallparkRelics">;
+
+/** Up to 100 teams per call; unknown ids are left out of the reply. */
+export function fetchTeamsBrief(ids: string[]): Promise<{ teams: MmolbApiTeamBrief[] }> {
+  return apiFetch<{ teams: MmolbApiTeamBrief[] }>(`/teams?ids=${ids.join(",")}`);
+}
+
+export interface MmolbApiLeague {
+  Name: string;
+  Emoji: string;
+  Color: string;
+  LeagueType: string;
+  /** Every team in the league, active or not. */
+  Teams: string[];
+}
+
+export function fetchLeague(id: string): Promise<MmolbApiLeague> {
+  return apiFetch<MmolbApiLeague>(`/league/${id}`);
+}
+
 export function fetchPlayerRecord(id: string): Promise<{ records: MmolbApiPlayerRecord[] }> {
   return apiFetch<{ records: MmolbApiPlayerRecord[] }>(`/playerrecord/${id}`);
 }
@@ -220,6 +241,8 @@ export interface MmolbApiState {
   SeasonID: string;
   Day: number;
   SeasonStatus: string;
+  GreaterLeagues: string[];
+  LesserLeagues: string[];
 }
 
 let cachedState: { data: MmolbApiState; expires: number } | null = null;
@@ -229,4 +252,18 @@ export async function fetchState(): Promise<MmolbApiState> {
   const data = await apiFetch<MmolbApiState>("/state");
   cachedState = { data, expires: Date.now() + 30 * 60 * 1000 }; // 30 min cache
   return data;
+}
+
+let seasonNumbers = new Map<string, number>();
+
+/** The live season's number: /state's SeasonID looked up in /seasons (re-read when a new season appears). */
+export async function fetchSeasonNumber(): Promise<number> {
+  const { SeasonID } = await fetchState();
+  if (!seasonNumbers.has(SeasonID)) {
+    const { seasons } = await apiFetch<{ seasons: Array<{ season_id: string; season_number: number }> }>("/seasons");
+    seasonNumbers = new Map(seasons.map((s) => [s.season_id, s.season_number]));
+  }
+  const number = seasonNumbers.get(SeasonID);
+  if (number === undefined) throw new Error(`MMOLB season ${SeasonID} is not in /seasons`);
+  return number;
 }

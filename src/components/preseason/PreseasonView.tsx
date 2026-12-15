@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTeamSearch } from "@/hooks/use-team-search";
 import { useModifierLookup } from "@/hooks/use-modifier-lookup";
-import { BASE_PATH, CURRENT_SEASON_NUMBER } from "@/lib/constants";
+import { useSeasonNumber } from "@/hooks/use-season-number";
+import { BASE_PATH } from "@/lib/constants";
 import { loadPositionDefense, type PositionDefenseMap } from "@/lib/evaluator-data";
 import type { PlotterDataWindow, PreseasonPlayerData } from "@/lib/preseason-data";
 import {
@@ -43,7 +44,11 @@ export function PreseasonView({ initialTeam = null }: PreseasonViewProps) {
   const [positionDefense, setPositionDefense] = useState<PositionDefenseMap | null>(null);
   const { lookup: modifierLookup, sourceStatus: modifierSourceStatus } = useModifierLookup();
   const [seasonStatus, setSeasonStatus] = useState<string | null>(null);
-  const [seasonNumber, setSeasonNumber] = useState(CURRENT_SEASON_NUMBER);
+  // The roster response names its season; until then (or if it can't), use the live season.
+  const liveSeason = useSeasonNumber();
+  const [rosterSeason, setRosterSeason] = useState<number | null>(null);
+  const seasonNumber = rosterSeason ?? liveSeason;
+  const seasonName = seasonNumber === null ? "This season" : `Season ${seasonNumber}`;
   const [loadState, setLoadState] = useState<LoadState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<PlotterTab>("pitching");
@@ -51,7 +56,7 @@ export function PreseasonView({ initialTeam = null }: PreseasonViewProps) {
   const [dataWindow, setDataWindow] = useState<PlotterDataWindow>("offseason");
   const requestControllerRef = useRef<AbortController | null>(null);
   const samplePolicy = samplePolicyForWindow(dataWindow);
-  const windowLabel = dataWindow === "regular" ? `Season ${seasonNumber} Regular Season` : "Offseason";
+  const windowLabel = dataWindow === "regular" ? `${seasonName} Regular Season` : "Offseason";
 
   const pitchers = useMemo(
     () => players.filter((player) => player.preseasonPitching != null || ["SP", "RP", "CL", "P"].includes(player.position ?? "")),
@@ -156,9 +161,9 @@ export function PreseasonView({ initialTeam = null }: PreseasonViewProps) {
 
       setSeasonStatus(response.headers.get("X-MMOLB-Season-Status"));
       const responseSeasonNumber = Number(response.headers.get("X-MMOLB-Season-Number"));
-      setSeasonNumber(Number.isInteger(responseSeasonNumber) && responseSeasonNumber > 0
+      setRosterSeason(Number.isInteger(responseSeasonNumber) && responseSeasonNumber > 0
         ? responseSeasonNumber
-        : CURRENT_SEASON_NUMBER);
+        : null);
       setPositionDefense(defense);
       setPlayers(data as PreseasonPlayerData[]);
       setLoadState("ready");
@@ -253,7 +258,7 @@ export function PreseasonView({ initialTeam = null }: PreseasonViewProps) {
                       onClick={() => selectDataWindow(option)}
                       className={`rounded-md px-3 py-1.5 text-xs font-bold transition-colors ${active ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                     >
-                      {option === "regular" ? `Current Season · S${seasonNumber}` : "Offseason"}
+                      {option === "regular" ? `Current Season${seasonNumber === null ? "" : ` · S${seasonNumber}`}` : "Offseason"}
                     </button>
                   );
                 })}
@@ -291,7 +296,7 @@ export function PreseasonView({ initialTeam = null }: PreseasonViewProps) {
             <>
               {dataWindow === "regular" && (
                 <div className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-muted-foreground">
-                  Season {seasonNumber} Regular Season uses higher minimums of <strong className="text-foreground">25 IP</strong> and <strong className="text-foreground">100 PA</strong> because more data is available.
+                  {seasonName} Regular Season uses higher minimums of <strong className="text-foreground">25 IP</strong> and <strong className="text-foreground">100 PA</strong> because more data is available.
                 </div>
               )}
               <div
@@ -332,7 +337,7 @@ export function PreseasonView({ initialTeam = null }: PreseasonViewProps) {
                 )}
                 {activeTab === "pitching" && dataWindow === "regular" && staffRecommendation.hasLowSample && (
                   <div className="mb-3 rounded-md border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-500">
-                    Season {seasonNumber} sample: pitchers below 25 IP use attribute fallback. You can still force any pitcher into an SP slot.
+                    {seasonName} sample: pitchers below 25 IP use attribute fallback. You can still force any pitcher into an SP slot.
                   </div>
                 )}
                 <PitchingStaffCard key={dataWindow} pitchers={pitchers} samplePolicy={samplePolicy} />

@@ -1,10 +1,12 @@
 /**
  * Debonair DIRT Diary: ballpark settings math. Pure functions, no I/O.
  *
- * A park is "customized" when the team has ever changed a setting (MMOLDB has a
- * ballpark_config row for it). League averages and ranges use customized parks only
+ * A park is "customized" when the team has ever changed a setting (the game API's
+ * BallparkConfig is not null). League averages and ranges use customized parks only
  * (owner decision 2026-12-08); uncustomized parks are drawn as PROBABLE_DEFAULT.
  */
+
+import type { MmolbApiTeamBrief } from "./mmolb-api";
 
 export const SETTING_KEYS = [
   "leftField",
@@ -34,6 +36,32 @@ export interface BallparkTeam {
 
 /** One team read live from the game API, with its equipped relic ids. */
 export type LiveBallpark = BallparkTeam & { relics: string[] };
+
+/** A game API team doc as a DIRT team. The game sends a null BallparkConfig until a setting is changed. */
+export function teamFromApi(doc: MmolbApiTeamBrief, leagueId: string): BallparkTeam {
+  const c = doc.BallparkConfig;
+  return {
+    id: doc._id,
+    leagueId,
+    location: doc.Location ?? "",
+    name: doc.Name ?? "",
+    emoji: doc.Emoji ?? "",
+    color: doc.Color ?? "",
+    ballparkName: doc.BallparkName ?? null,
+    config: c
+      ? {
+          surface: c.PlayingSurface,
+          leftField: c.LeftFieldDepth,
+          centerField: c.CenterFieldDepth,
+          rightField: c.RightFieldDepth,
+          wallHeight: c.WallHeight,
+          basepathLength: c.BasepathLength,
+          foulTerritoryLine: c.FoulTerritoryLine,
+          lighting: c.Lighting,
+        }
+      : null,
+  };
+}
 
 export interface Range {
   min: number;

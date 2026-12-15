@@ -5,7 +5,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { NavLinks } from "@/components/builder/NavLinks";
-import { BASE_PATH, CURRENT_SEASON } from "@/lib/constants";
+import { SeasonLabel } from "@/components/builder/SeasonLabel";
+import { BASE_PATH } from "@/lib/constants";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -45,7 +46,7 @@ export default function RootLayout({
                 <NavLinks />
                 <div className="ml-auto hidden shrink-0 items-center gap-3 xl:flex">
                   <div id="share-slot" className="flex items-center gap-2" />
-                  <span className="text-sm text-muted-foreground">{CURRENT_SEASON}</span>
+                  <SeasonLabel />
                 </div>
               </div>
             </header>
