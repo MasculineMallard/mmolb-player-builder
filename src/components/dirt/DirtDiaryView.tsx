@@ -48,9 +48,14 @@ function splitTeams(teams: BallparkTeam[]): { custom: BallparkTeam[]; def: Ballp
   };
 }
 
-function defaultTeamId(league: BallparkLeague): string | null {
-  if (league.teams.some((t) => t.id === DEFAULT_TEAM)) return DEFAULT_TEAM;
-  const { custom, def } = splitTeams(league.teams);
+// A league's opening team, leaving out any team whose live read already puts it in another league.
+function defaultTeamId(league: BallparkLeague, live: Record<string, LiveEntry>): string | null {
+  const here = league.teams.filter((t) => {
+    const e = live[t.id];
+    return e?.status !== "ready" || e.team.leagueId === league.id;
+  });
+  if (here.some((t) => t.id === DEFAULT_TEAM)) return DEFAULT_TEAM;
+  const { custom, def } = splitTeams(here);
   return custom[0]?.id ?? def[0]?.id ?? null;
 }
 
@@ -79,31 +84,33 @@ export function DirtDiaryView() {
     };
   }, []);
 
-  // The picked team's live doc, once read. It names the team's league now, which can be newer than the list.
-  const pickedLive = teamId ? live[teamId] : undefined;
+  // A named team (link or team picker), or the Badgers when no league was chosen, goes wherever the game has it now.
+  // A league chosen by link or league picker stays put: its opening team skips teams known to have left it.
+  const chosenLeague = payload?.leagues.find((l) => l.id === leagueId);
+  const wantTeam = teamId ?? (chosenLeague ? null : DEFAULT_TEAM);
+  // That team's live doc, once read. It names the team's league now, which can be newer than the list.
+  const pickedLive = wantTeam ? live[wantTeam] : undefined;
   const picked = pickedLive?.status === "ready" ? pickedLive.team : null;
 
-  // The picked team's live league, else the URL's league, else the league holding the URL's team, else the Badgers'
-  // league, else Pineapple, else any league with parks.
+  // The team's live league, else the league listing it, else the chosen league, else Pineapple, else any league
+  // with parks.
   const league = useMemo(() => {
     if (!payload || payload.leagues.length === 0) return null;
-    const holding = (id: string | null) => (id ? payload.leagues.find((l) => l.teams.some((t) => t.id === id)) : undefined);
     return (
       (picked ? payload.leagues.find((l) => l.id === picked.leagueId) : undefined) ??
-      payload.leagues.find((l) => l.id === leagueId) ??
-      holding(teamId) ??
-      holding(DEFAULT_TEAM) ??
+      (wantTeam ? payload.leagues.find((l) => l.teams.some((t) => t.id === wantTeam)) : undefined) ??
+      chosenLeague ??
       payload.leagues.find((l) => l.name === DEFAULT_LEAGUE_NAME && l.teams.length > 0) ??
       payload.leagues.find((l) => l.teams.length > 0) ??
       payload.leagues[0]
     );
-  }, [payload, leagueId, teamId, picked]);
+  }, [payload, wantTeam, chosenLeague, picked]);
 
   // A team that moved here after the list was read isn't in it yet; its live doc stands in.
   const row = league
-    ? (league.teams.find((t) => t.id === teamId) ??
+    ? (league.teams.find((t) => t.id === wantTeam) ??
       (picked?.leagueId === league.id ? picked : undefined) ??
-      league.teams.find((t) => t.id === defaultTeamId(league)) ??
+      league.teams.find((t) => t.id === defaultTeamId(league, live)) ??
       null)
     : null;
   const selectedTeamId = row?.id ?? null;

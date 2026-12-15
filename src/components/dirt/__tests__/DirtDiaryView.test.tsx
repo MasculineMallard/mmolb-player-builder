@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fixture from "@/lib/__tests__/__fixtures__/ballparks-cricket-clover-2026-12-08.json";
 import { PROBABLE_DEFAULT, summarizeParks, type BallparkTeam, type LiveBallpark } from "@/lib/ballpark";
 import type { BallparksPayload } from "@/lib/ballpark-data";
-import { DirtDiaryView, formatAsOf } from "../DirtDiaryView";
+import { DirtDiaryView, formatAsOf, fullTeamName } from "../DirtDiaryView";
 import { formatSetting, trackPos } from "../LeagueRanges";
 
 const search = vi.hoisted(() => ({ value: "" }));
@@ -266,6 +266,71 @@ describe("DirtDiaryView", () => {
     fireEvent.change(teamSelect, { target: { value: clover[0].id } });
     await waitFor(() => expect(window.location.search).toBe(`?league=${CLOVER}&team=${clover[0].id}`));
     expect(leagueSelect.value).toBe(CLOVER);
+  });
+
+  it("reopens a moved team's corrected link on that team, not its new league's top park", async () => {
+    const pueblo = cricket.find((t) => t.id === PUEBLO);
+    if (!pueblo?.config) throw new Error("fixture needs Pueblo's customized park");
+    liveOverrides = { [PUEBLO]: { ...pueblo, leagueId: CLOVER, config: { ...pueblo.config, lighting: 90000 } } };
+    search.value = `league=${CRICKET}&team=${PUEBLO}`;
+    render(<DirtDiaryView />);
+    await waitFor(() => expect(window.location.search).toBe(`?league=${CLOVER}&team=${PUEBLO}`));
+
+    // Reload the corrected link while the league list still has Pueblo in Cricket; the live reads start empty.
+    cleanup();
+    fetchMock.mockClear();
+    search.value = window.location.search.slice(1);
+    render(<DirtDiaryView />);
+    const leagueSelect = screen.getByLabelText("Select league");
+    if (!(leagueSelect instanceof HTMLSelectElement)) throw new Error("league picker should be a select");
+    await waitFor(() => expect(within(screen.getByTestId("range-lighting")).getByTestId("park-value").textContent).toBe("90K"));
+    expect(leagueSelect.value).toBe(CLOVER);
+    expect(screen.getByRole("heading", { level: 2, name: "State Fairgrounds" })).toBeTruthy();
+    expect(within(screen.getByTestId("range-lighting")).getByTitle("League min / avg / max").textContent).toMatch(/\/90K$/);
+    expect(window.location.search).toBe(`?league=${CLOVER}&team=${PUEBLO}`);
+    expect(fetchMock.mock.calls.map(([u]) => u).filter((u) => u.endsWith("/ballpark"))).toEqual([`/pop/api/teams/${PUEBLO}/ballpark`]);
+  });
+
+  it("follows the Badgers to their live league on first load, and picking Pineapple opens it without them", async () => {
+    const badgers = pineapple[1];
+    if (!badgers.config) throw new Error("fixture needs the Badgers' customized park");
+    // Listed in Pineapple, but the game now has the Badgers in Cricket with 90K lights (Cricket's listed max is 80K).
+    liveOverrides = { [BADGERS]: { ...badgers, leagueId: CRICKET, config: { ...badgers.config, lighting: 90000 } } };
+    render(<DirtDiaryView />);
+    const leagueSelect = screen.getByLabelText("Select league");
+    if (!(leagueSelect instanceof HTMLSelectElement)) throw new Error("league picker should be a select");
+    await waitFor(() => expect(leagueSelect.value).toBe(CRICKET));
+    await waitFor(() => expect(window.location.search).toBe(`?league=${CRICKET}&team=${BADGERS}`));
+    expect(screen.getByRole("heading", { level: 2, name: "Sett Expanse" })).toBeTruthy();
+    const row = screen.getByTestId("range-lighting");
+    expect(within(row).getByTestId("park-value").textContent).toBe("90K");
+    expect(within(row).getByTitle("League min / avg / max").textContent).toMatch(/\/90K$/);
+
+    // A picked league stays picked: Pineapple opens on its next park, not on the Badgers' Cricket park.
+    fireEvent.change(leagueSelect, { target: { value: PINEAPPLE } });
+    expect(await screen.findByRole("heading", { level: 2, name: "The Brume" })).toBeTruthy();
+    await waitFor(() => expect(window.location.search).toBe(`?league=${PINEAPPLE}&team=${pineapple[0].id}`));
+    expect(leagueSelect.value).toBe(PINEAPPLE);
+  });
+
+  it("keeps a picked league when its top park turns out to have left it, and opens the next one", async () => {
+    const byName = (a: BallparkTeam, b: BallparkTeam) => fullTeamName(a).localeCompare(fullTeamName(b));
+    const [top, next] = cricket.filter((t) => t.config).sort(byName);
+    if (!top?.ballparkName || !next?.ballparkName || top.ballparkName === next.ballparkName) {
+      throw new Error("fixture needs two differently named, customized Cricket parks");
+    }
+    // Cricket still lists its top park's team, but the game now has that team in Clover.
+    liveOverrides = { [top.id]: { ...top, leagueId: CLOVER } };
+    render(<DirtDiaryView />);
+    await screen.findByRole("heading", { level: 2, name: "Sett Expanse" });
+    const leagueSelect = screen.getByLabelText("Select league");
+    if (!(leagueSelect instanceof HTMLSelectElement)) throw new Error("league picker should be a select");
+
+    fireEvent.change(leagueSelect, { target: { value: CRICKET } });
+    expect(await screen.findByRole("heading", { level: 2, name: next.ballparkName })).toBeTruthy();
+    await waitFor(() => expect(window.location.search).toBe(`?league=${CRICKET}&team=${next.id}`));
+    expect(leagueSelect.value).toBe(CRICKET);
+    expect(fetchMock).toHaveBeenCalledWith(`/pop/api/teams/${top.id}/ballpark`, expect.anything());
   });
 
   it("reuses a live read for a minute, then reads again, and keeps the last good read if that fails", async () => {
