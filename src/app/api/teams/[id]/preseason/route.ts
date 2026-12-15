@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { CURRENT_SEASON_NUMBER } from "@/lib/constants";
-import { fetchPlayer, fetchPlayerFeed, fetchPlayerRecord, fetchState } from "@/lib/mmolb-api";
+import { fetchPlayer, fetchPlayerFeed, fetchPlayerRecord, fetchSeasonNumber, fetchState } from "@/lib/mmolb-api";
 import { getTeamRoster } from "@/lib/player-data";
 import {
   buildPreseasonPlayerData,
@@ -75,15 +74,16 @@ export async function GET(
       }
     }
 
-    return NextResponse.json(players, {
-      headers: {
-        "Cache-Control": "no-cache",
-        "X-MMOLB-Season-Status": state.SeasonStatus,
-        "X-MMOLB-Season-Number": String(seasonNumber ?? CURRENT_SEASON_NUMBER),
-        "X-Plotter-Window": dataWindow,
-        "X-Plotter-Season-Status": PLOTTER_WINDOW_STATUS[dataWindow],
-      },
-    });
+    // No record names the season (e.g. an empty roster history): ask the game. Unknown leaves the header off.
+    seasonNumber ??= await fetchSeasonNumber().catch(() => null);
+    const headers: Record<string, string> = {
+      "Cache-Control": "no-cache",
+      "X-MMOLB-Season-Status": state.SeasonStatus,
+      "X-Plotter-Window": dataWindow,
+      "X-Plotter-Season-Status": PLOTTER_WINDOW_STATUS[dataWindow],
+    };
+    if (seasonNumber !== null) headers["X-MMOLB-Season-Number"] = String(seasonNumber);
+    return NextResponse.json(players, { headers });
   } catch (error) {
     console.error("Get preseason roster error:", error instanceof Error ? error.message : String(error));
     return NextResponse.json(

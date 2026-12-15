@@ -4,7 +4,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { CURRENT_SEASON } from "@/lib/constants";
+import { useSeasonNumber } from "@/hooks/use-season-number";
 
 const NAV_ITEMS = [
   { href: "/preseason", label: "Perfunctory Preseason Plotter" },
@@ -18,6 +18,7 @@ const NAV_ITEMS = [
 
 export function NavLinks() {
   const pathname = usePathname();
+  const season = useSeasonNumber();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -125,9 +126,11 @@ export function NavLinks() {
               </Link>
             ))}
           </nav>
-          <div className="px-4 pb-3 pt-1 border-t border-border">
-            <span className="text-sm text-muted-foreground">{CURRENT_SEASON}</span>
-          </div>
+          {season !== null && (
+            <div className="px-4 pb-3 pt-1 border-t border-border">
+              <span className="text-sm text-muted-foreground">Season {season}</span>
+            </div>
+          )}
         </div>
       )}
     </>

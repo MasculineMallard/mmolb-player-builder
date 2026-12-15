@@ -1,7 +1,9 @@
 import pool from "./db";
+import { fetchLeague, fetchState, fetchTeamsBrief } from "./mmolb-api";
 import {
   PROBABLE_DEFAULT,
   summarizeParks,
+  teamFromApi,
   type BallparkTeam,
   type ParkConfig,
   type ParkSummary,
@@ -19,7 +21,7 @@ export interface BallparkLeague {
 }
 
 export interface BallparksPayload {
-  /** Latest MMOLDB team or ballpark change, UTC ISO. MMOLDB refreshes about daily. */
+  /** When the game API was read for these teams, UTC ISO. */
   asOf: string | null;
   season: number;
   game: ParkSummary;
@@ -27,131 +29,84 @@ export interface BallparksPayload {
   probableDefault: ParkConfig;
 }
 
-const CACHE_MS = 60 * 60 * 1000;
+// Names, league moves and park changes show up within this window.
+const CACHE_MS = 15 * 60 * 1000;
+const TEAMS_PER_CALL = 100;
 
 let cached: { data: BallparksPayload; expires: number } | null = null;
 let pending: Promise<BallparksPayload> | null = null;
 
-// Active = played at least one game in the newest season MMOLDB has games for.
-const TEAMS_SQL = `
-with season as (select max(season) as s from data.games),
-active as (
-  select home_team_mmolb_id as team_id from data.games where season = (select s from season)
-  union
-  select away_team_mmolb_id from data.games where season = (select s from season)
-)
-select tv.mmolb_team_id, tv.mmolb_league_id, tv.location, tv.name, tv.emoji, tv.color, tv.ballpark_name,
-  ps.display_name as surface, b.left_field_depth, b.center_field_depth, b.right_field_depth,
-  b.wall_height, b.basepath_length, b.foul_territory_line, b.lighting
-from active a
-join data.team_versions tv on tv.mmolb_team_id = a.team_id and tv.valid_until is null
-left join data.ballpark_config_versions b on b.mmolb_team_id = a.team_id and b.valid_until is null
-left join taxa.playing_surface ps on ps.id = b.playing_surface
-order by tv.location, tv.name`;
+// MMOLDB only decides who is active: played at least one game in the newest season it has games for.
+// Its team and ballpark tables can lag by days (stalled 2026-12-09 to at least 12-15), so names,
+// leagues and park settings come from the game API.
+const ACTIVE_SQL = `
+with season as (select max(season) as s from data.games)
+select home_team_mmolb_id as team_id from data.games where season = (select s from season)
+union
+select away_team_mmolb_id from data.games where season = (select s from season)`;
 
-const LEAGUES_SQL = `select mmolb_league_id, name, emoji, color, league_type from taxa.leagues order by id`;
-
-const META_SQL = `
-select (select max(season) from data.games) as season,
-  to_char(greatest(
-    (select max(valid_from) from data.team_versions),
-    (select max(valid_from) from data.ballpark_config_versions)
-  ), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as as_of`;
-
-interface TeamRow {
-  mmolb_team_id: string;
-  mmolb_league_id: string | null;
-  location: string | null;
-  name: string | null;
-  emoji: string | null;
-  color: string | null;
-  ballpark_name: string | null;
-  surface: string | null;
-  left_field_depth: number | null;
-  center_field_depth: number | null;
-  right_field_depth: number | null;
-  wall_height: number | null;
-  basepath_length: number | null;
-  foul_territory_line: number | null;
-  lighting: number | null;
-}
-
-interface LeagueRow {
-  mmolb_league_id: string;
-  name: string;
-  emoji: string;
-  color: string;
-  league_type: string;
-}
-
-function toTeam(r: TeamRow): BallparkTeam {
-  return {
-    id: r.mmolb_team_id,
-    leagueId: r.mmolb_league_id ?? "",
-    location: r.location ?? "",
-    name: r.name ?? "",
-    emoji: r.emoji ?? "",
-    color: r.color ?? "",
-    ballparkName: r.ballpark_name,
-    config:
-      r.surface === null
-        ? null
-        : {
-            surface: r.surface,
-            leftField: Number(r.left_field_depth),
-            centerField: Number(r.center_field_depth),
-            rightField: Number(r.right_field_depth),
-            wallHeight: Number(r.wall_height),
-            basepathLength: Number(r.basepath_length),
-            foulTerritoryLine: Number(r.foul_territory_line),
-            lighting: Number(r.lighting),
-          },
-  };
-}
+const SEASON_SQL = `select max(season) as season from data.games`;
 
 async function load(): Promise<BallparksPayload> {
-  const [teamsRes, leaguesRes, metaRes] = await Promise.all([
-    pool.query<TeamRow>(TEAMS_SQL),
-    pool.query<LeagueRow>(LEAGUES_SQL),
-    pool.query<{ season: number; as_of: string | null }>(META_SQL),
+  const [activeRes, seasonRes, state] = await Promise.all([
+    pool.query<{ team_id: string }>(ACTIVE_SQL),
+    pool.query<{ season: number }>(SEASON_SQL),
+    fetchState(),
   ]);
+  const active = new Set(activeRes.rows.map((r) => r.team_id));
+
+  // League membership is read from the leagues themselves, so a team that moved is listed once, in its new league.
+  const leagueIds = [...state.GreaterLeagues, ...state.LesserLeagues];
+  const leagueDocs = await Promise.all(leagueIds.map((id) => fetchLeague(id)));
+  const leagueOf = new Map<string, string>();
+  leagueDocs.forEach((doc, i) => {
+    for (const teamId of doc.Teams) if (active.has(teamId)) leagueOf.set(teamId, leagueIds[i]);
+  });
+
+  const ids = [...leagueOf.keys()];
+  const batches: string[][] = [];
+  for (let i = 0; i < ids.length; i += TEAMS_PER_CALL) batches.push(ids.slice(i, i + TEAMS_PER_CALL));
+  const docs = (await Promise.all(batches.map((batch) => fetchTeamsBrief(batch)))).flatMap((r) => r.teams);
 
   const byLeague = new Map<string, BallparkTeam[]>();
-  for (const row of teamsRes.rows) {
-    const team = toTeam(row);
-    const list = byLeague.get(team.leagueId);
+  for (const doc of docs) {
+    const leagueId = leagueOf.get(doc._id);
+    if (!leagueId) continue;
+    const team = teamFromApi(doc, leagueId);
+    const list = byLeague.get(leagueId);
     if (list) list.push(team);
-    else byLeague.set(team.leagueId, [team]);
+    else byLeague.set(leagueId, [team]);
   }
 
-  const leagues: BallparkLeague[] = leaguesRes.rows
-    .map((l) => {
-      const teams = byLeague.get(l.mmolb_league_id) ?? [];
-      return {
-        id: l.mmolb_league_id,
-        name: l.name,
-        emoji: l.emoji,
-        color: l.color,
-        type: l.league_type === "Greater" ? ("Greater" as const) : ("Lesser" as const),
-        summary: summarizeParks(teams),
-        teams,
-      };
-    })
-    .sort((a, b) => (a.type === b.type ? 0 : a.type === "Greater" ? -1 : 1));
+  // The game lists Greater leagues first.
+  const leagues: BallparkLeague[] = leagueDocs.map((doc, i) => {
+    const teams = (byLeague.get(leagueIds[i]) ?? []).sort(
+      (a, b) => a.location.localeCompare(b.location) || a.name.localeCompare(b.name),
+    );
+    return {
+      id: leagueIds[i],
+      name: doc.Name,
+      emoji: doc.Emoji,
+      color: doc.Color,
+      type: doc.LeagueType === "Greater" ? "Greater" : "Lesser",
+      summary: summarizeParks(teams),
+      teams,
+    };
+  });
 
-  // Game-wide scale: every active team in a known league.
+  // Game-wide scale: every active team in a league.
   const allTeams = leagues.flatMap((l) => l.teams);
 
   return {
-    asOf: metaRes.rows[0]?.as_of ?? null,
-    season: Number(metaRes.rows[0]?.season),
+    asOf: new Date().toISOString(),
+    season: Number(seasonRes.rows[0]?.season),
     game: summarizeParks(allTeams),
     leagues,
     probableDefault: PROBABLE_DEFAULT,
   };
 }
 
-/** All leagues' ballpark data, cached for an hour. Serves the last good copy if MMOLDB fails. */
+/** All leagues' ballpark data, cached for 15 minutes. Serves the last good copy if a refresh fails. */
 export async function getBallparks(): Promise<BallparksPayload> {
   if (cached && cached.expires > Date.now()) return cached.data;
   if (pending) return pending;

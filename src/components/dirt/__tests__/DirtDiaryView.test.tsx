@@ -6,7 +6,7 @@ import fixture from "@/lib/__tests__/__fixtures__/ballparks-cricket-clover-2026-
 import { PROBABLE_DEFAULT, summarizeParks, type BallparkTeam, type LiveBallpark } from "@/lib/ballpark";
 import type { BallparksPayload } from "@/lib/ballpark-data";
 import { DirtDiaryView, formatAsOf } from "../DirtDiaryView";
-import { trackPos } from "../LeagueRanges";
+import { formatSetting, trackPos } from "../LeagueRanges";
 
 const search = vi.hoisted(() => ({ value: "" }));
 vi.mock("next/navigation", () => ({
@@ -48,13 +48,14 @@ function payloadWith(pine: BallparkTeam[] = pineapple, cri: BallparkTeam[] = cri
   };
 }
 
-/** What /api/ballparks serves in the current test; the live team route serves the same rows. */
+/** What /api/ballparks serves in the current test; the live team route serves the same rows unless overridden. */
 let current = payloadWith();
+let liveOverrides: Record<string, BallparkTeam> = {};
 
 const PUEBLO_RELICS = ["greater-shining", "greater-joyful", "lesser-joyful", "lesser-shining", "lesser-joyful"];
 
 function liveFor(id: string): LiveBallpark | null {
-  const row = current.leagues.flatMap((l) => l.teams).find((t) => t.id === id);
+  const row = liveOverrides[id] ?? current.leagues.flatMap((l) => l.teams).find((t) => t.id === id);
   return row ? { ...row, relics: id === PUEBLO ? PUEBLO_RELICS : [] } : null;
 }
 
@@ -69,6 +70,7 @@ const fetchMock = vi.fn(async (url: string) => {
 beforeEach(() => {
   search.value = "";
   current = payloadWith();
+  liveOverrides = {};
   window.history.replaceState(null, "", "/");
   fetchMock.mockClear();
   vi.stubGlobal("fetch", fetchMock);
@@ -216,6 +218,24 @@ describe("DirtDiaryView", () => {
     const marker = within(screen.getByTestId("range-rightField")).getByTestId("park-marker");
     expect(marker.getAttribute("style")).toMatch(/calc\(4px \+ .*100% - 8px/);
     expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("counts the live park in the ranges when it changed after the league list was read", async () => {
+    const pueblo = cricket.find((t) => t.id === PUEBLO);
+    if (!pueblo?.config) throw new Error("fixture needs Pueblo's customized park");
+    // Cricket's listed lights top out at 80K and the whole game's at 80K; the park now runs 90K.
+    expect(summarizeParks(cricket).ranges?.lighting.max).toBe(80000);
+    liveOverrides = { [PUEBLO]: { ...pueblo, config: { ...pueblo.config, lighting: 90000 } } };
+    search.value = `league=${CRICKET}&team=${PUEBLO}`;
+    render(<DirtDiaryView />);
+    await screen.findByRole("heading", { level: 2, name: "State Fairgrounds" });
+
+    const row = screen.getByTestId("range-lighting");
+    await waitFor(() => expect(within(row).getByTestId("park-value").textContent).toBe(formatSetting(90000, "lighting")));
+    expect(within(row).getByTitle("League min / avg / max").textContent).toMatch(/\/90K$/);
+    // The marker sits at the game-wide max, not past it.
+    expect(within(row).getByTestId("park-marker").getAttribute("style")).toContain(trackPos(100));
+    expect(within(row).getByTitle("Game-wide max").textContent).toBe("90K");
   });
 
   it("shows a Greater relic's name and effect on hover and tap", async () => {

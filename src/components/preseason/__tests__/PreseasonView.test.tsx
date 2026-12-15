@@ -149,6 +149,20 @@ describe("PreseasonView tabs", () => {
     expect(screen.getByText(/Season 16 Regular Season uses higher minimums of/).textContent).toContain("100 PA");
   });
 
+  it("labels the Current Season with the live season when the roster response doesn't name one", async () => {
+    const players = Array.from({ length: 9 }, (_, index) => batter(`b${index + 1}`, index));
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((input: RequestInfo | URL) => Promise.resolve(
+      String(input).endsWith("/api/season")
+        ? { ok: true, json: async () => ({ season: 18 }) }
+        : { ok: true, json: async () => players, headers: { get: () => null } },
+    )));
+
+    render(<PreseasonView />);
+    fireEvent.click(screen.getByRole("button", { name: /Fixture Foxes/ }));
+    expect(await screen.findByRole("button", { name: "Current Season · S18" })).toBeTruthy();
+    expect(screen.queryByText(/S17|Season 17/)).toBeNull();
+  });
+
   it("supports arrow navigation and preserves a forced starter across tabs", async () => {
     const players = [
       ...Array.from({ length: 9 }, (_, index) => pitcher(`p${index + 1}`, index)),

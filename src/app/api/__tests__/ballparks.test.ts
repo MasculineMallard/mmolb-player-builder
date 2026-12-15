@@ -2,58 +2,93 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 import fixture from "@/lib/__tests__/__fixtures__/ballparks-cricket-clover-2026-12-08.json";
 import type { BallparkTeam } from "@/lib/ballpark";
+import type { MmolbApiLeague, MmolbApiTeamBrief } from "@/lib/mmolb-api";
 
-const { query, fetchTeamBallpark } = vi.hoisted(() => ({
+const { query, fetchTeamBallpark, fetchState, fetchLeague, fetchTeamsBrief } = vi.hoisted(() => ({
   query: vi.fn(),
   fetchTeamBallpark: vi.fn(),
+  fetchState: vi.fn(),
+  fetchLeague: vi.fn(),
+  fetchTeamsBrief: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({ default: { query } }));
 vi.mock("@/lib/mmolb-api", () => {
   class MmolbApiNotFoundError extends Error {}
-  return { fetchTeamBallpark, MmolbApiNotFoundError };
+  return { fetchTeamBallpark, fetchState, fetchLeague, fetchTeamsBrief, MmolbApiNotFoundError };
 });
 
 const CRICKET = "6805db0cac48194de3cd3fec";
 const CLOVER = "6805db0cac48194de3cd3fe4";
 const BASEBALL = "6805db0cac48194de3cd3fe7";
+const SUPERSTAR = "6805db0cac48194de3cd3fe6";
 const PUEBLO = "6855b2eed613545fed9fce66";
 
-function teamRows(teams: BallparkTeam[]) {
-  return teams.map((t) => ({
-    mmolb_team_id: t.id,
-    mmolb_league_id: t.leagueId,
-    location: t.location,
-    name: t.name,
-    emoji: t.emoji,
-    color: t.color,
-    ballpark_name: t.ballparkName,
-    surface: t.config?.surface ?? null,
-    left_field_depth: t.config?.leftField ?? null,
-    center_field_depth: t.config?.centerField ?? null,
-    right_field_depth: t.config?.rightField ?? null,
-    wall_height: t.config?.wallHeight ?? null,
-    basepath_length: t.config?.basepathLength ?? null,
-    foul_territory_line: t.config?.foulTerritoryLine ?? null,
-    lighting: t.config?.lighting ?? null,
-  }));
+const cricket = fixture.leagues.Cricket as BallparkTeam[];
+const clover = fixture.leagues.Clover as BallparkTeam[];
+
+/** The game API's team doc for a fixture team. */
+function doc(t: BallparkTeam): MmolbApiTeamBrief {
+  const c = t.config;
+  return {
+    _id: t.id,
+    Name: t.name,
+    Location: t.location,
+    Emoji: t.emoji,
+    Color: t.color,
+    BallparkName: t.ballparkName,
+    BallparkConfig: c
+      ? {
+          PlayingSurface: c.surface,
+          LeftFieldDepth: c.leftField,
+          CenterFieldDepth: c.centerField,
+          RightFieldDepth: c.rightField,
+          WallHeight: c.wallHeight,
+          BasepathLength: c.basepathLength,
+          FoulTerritoryLine: c.foulTerritoryLine,
+          Lighting: c.lighting,
+        }
+      : null,
+  };
 }
 
-// Order mirrors taxa.leagues: an empty Lesser league sits between the two with teams.
-const LEAGUE_ROWS = [
-  { mmolb_league_id: BASEBALL, name: "Baseball", emoji: "⚾", color: "47678e", league_type: "Lesser" },
-  { mmolb_league_id: CRICKET, name: "Cricket", emoji: "🦗", color: "4a8546", league_type: "Lesser" },
-  { mmolb_league_id: CLOVER, name: "Clover", emoji: "☘️", color: "39993a", league_type: "Greater" },
-];
+interface World {
+  /** Team ids MMOLDB has games for this season. */
+  active: string[];
+  leagues: Record<string, MmolbApiLeague>;
+  docs: MmolbApiTeamBrief[];
+}
 
-function mockDb() {
-  const teams = [...(fixture.leagues.Cricket as BallparkTeam[]), ...(fixture.leagues.Clover as BallparkTeam[])];
+function fixtureWorld(): World {
+  const teams = [...cricket, ...clover];
+  return {
+    active: [...teams.map((t) => t.id), "superstar-team"],
+    leagues: {
+      // Baseball has teams, but none played this season.
+      [BASEBALL]: { Name: "Baseball", Emoji: "⚾", Color: "47678e", LeagueType: "Lesser", Teams: ["idle-1", "idle-2"] },
+      [CRICKET]: { Name: "Cricket", Emoji: "🦗", Color: "4a8546", LeagueType: "Lesser", Teams: cricket.map((t) => t.id) },
+      [CLOVER]: { Name: "Clover", Emoji: "☘️", Color: "39993a", LeagueType: "Greater", Teams: clover.map((t) => t.id) },
+      [SUPERSTAR]: { Name: "Superstar", Emoji: "⭐", Color: "ffffff", LeagueType: "Superstar", Teams: ["superstar-team"] },
+    },
+    docs: teams.map(doc),
+  };
+}
+
+function mockSources(world: World = fixtureWorld()) {
   query.mockImplementation(async (sql: string) => {
-    if (sql.includes("taxa.leagues")) return { rows: LEAGUE_ROWS };
-    if (sql.includes("as_of")) return { rows: [{ season: 18, as_of: "2026-12-08T06:26:42Z" }] };
-    if (sql.includes("ballpark_config_versions b")) return { rows: teamRows(teams) };
+    if (sql.includes("home_team_mmolb_id")) return { rows: world.active.map((team_id) => ({ team_id })) };
+    if (sql.includes("max(season)")) return { rows: [{ season: 18 }] };
     throw new Error(`unexpected SQL: ${sql.slice(0, 60)}`);
   });
+  // The game lists Greater leagues first; the Superstar league is in neither list.
+  fetchState.mockResolvedValue({
+    SeasonID: "s18", Day: 183, SeasonStatus: "Regular Season",
+    GreaterLeagues: [CLOVER], LesserLeagues: [BASEBALL, CRICKET],
+  });
+  fetchLeague.mockImplementation(async (id: string) => world.leagues[id]);
+  fetchTeamsBrief.mockImplementation(async (ids: string[]) => ({
+    teams: world.docs.filter((d) => ids.includes(d._id)),
+  }));
 }
 
 function req(path: string) {
@@ -62,8 +97,7 @@ function req(path: string) {
 
 beforeEach(() => {
   vi.resetModules();
-  query.mockReset();
-  fetchTeamBallpark.mockReset();
+  for (const fn of [query, fetchTeamBallpark, fetchState, fetchLeague, fetchTeamsBrief]) fn.mockReset();
 });
 
 afterEach(() => {
@@ -72,7 +106,7 @@ afterEach(() => {
 
 describe("GET /api/ballparks", () => {
   it("returns every league, Greater first, with customized-only summaries", async () => {
-    mockDb();
+    mockSources();
     const { GET } = await import("../ballparks/route");
     const res = await GET(req("/api/ballparks"));
     expect(res.status).toBe(200);
@@ -80,44 +114,97 @@ describe("GET /api/ballparks", () => {
 
     const body = await res.json();
     expect(body.leagues.map((l: { name: string }) => l.name)).toEqual(["Clover", "Baseball", "Cricket"]);
+    expect(body.leagues.map((l: { type: string }) => l.type)).toEqual(["Greater", "Lesser", "Lesser"]);
     expect(body.season).toBe(18);
-    expect(body.asOf).toBe("2026-12-08T06:26:42Z");
+    expect(Number.isNaN(Date.parse(body.asOf))).toBe(false);
     expect(body.probableDefault.surface).toBe("Grass");
 
-    const cricket = body.leagues.find((l: { id: string }) => l.id === CRICKET);
-    expect([cricket.summary.active, cricket.summary.customized]).toEqual([23, 19]);
-    expect(Math.round(cricket.summary.ranges.leftField.avg)).toBe(335);
-    expect(cricket.teams).toHaveLength(23);
+    const cricketBody = body.leagues.find((l: { id: string }) => l.id === CRICKET);
+    expect([cricketBody.summary.active, cricketBody.summary.customized]).toEqual([23, 19]);
+    expect(Math.round(cricketBody.summary.ranges.leftField.avg)).toBe(335);
+    expect(cricketBody.teams).toHaveLength(23);
 
-    const pueblo = cricket.teams.find((t: BallparkTeam) => t.id === PUEBLO);
+    const pueblo = cricketBody.teams.find((t: BallparkTeam) => t.id === PUEBLO);
     expect(pueblo.config).toMatchObject({ surface: "Tall Grass", rightField: 200, basepathLength: 100 });
 
-    const uncustomized = cricket.teams.filter((t: BallparkTeam) => t.config === null);
+    const uncustomized = cricketBody.teams.filter((t: BallparkTeam) => t.config === null);
     expect(uncustomized).toHaveLength(4);
 
     const empty = body.leagues.find((l: { id: string }) => l.id === BASEBALL);
     expect(empty.summary).toEqual({ active: 0, customized: 0, surfaces: [], ranges: null });
     expect(empty.teams).toEqual([]);
 
+    // Only active teams are fetched; the Superstar team belongs to no listed league.
+    expect(fetchTeamsBrief.mock.calls.flatMap(([ids]) => ids).sort()).toEqual([...cricket, ...clover].map((t) => t.id).sort());
     expect([body.game.active, body.game.customized]).toEqual([31, 27]);
   });
 
-  it("serves repeat calls from the one-hour cache", async () => {
-    mockDb();
+  it("takes names, league moves and park settings from the game, not MMOLDB", async () => {
+    const world = fixtureWorld();
+    const moved = cricket.find((t) => t.config && t.id !== PUEBLO);
+    if (!moved) throw new Error("fixture needs a customized Cricket park other than Pueblo");
+    // The team now sits in Baseball's list, not Cricket's.
+    world.leagues[CRICKET].Teams = world.leagues[CRICKET].Teams.filter((id) => id !== moved.id);
+    world.leagues[BASEBALL].Teams.push(moved.id);
+    world.docs = world.docs.map((d) => {
+      const c = d.BallparkConfig;
+      if (d._id !== PUEBLO || !c) return d;
+      return { ...d, Name: "Renamed Chilies", BallparkConfig: { ...c, Lighting: 90000 } };
+    });
+    mockSources(world);
     const { GET } = await import("../ballparks/route");
-    await GET(req("/api/ballparks"));
-    await GET(req("/api/ballparks"));
-    expect(query).toHaveBeenCalledTimes(3);
+    const body = await (await GET(req("/api/ballparks"))).json();
+
+    const byId = (leagueId: string) => body.leagues.find((l: { id: string }) => l.id === leagueId);
+    expect(byId(BASEBALL).teams.map((t: BallparkTeam) => t.id)).toEqual([moved.id]);
+    expect(byId(BASEBALL).teams[0].leagueId).toBe(BASEBALL);
+    expect(byId(CRICKET).teams.some((t: BallparkTeam) => t.id === moved.id)).toBe(false);
+
+    const pueblo = byId(CRICKET).teams.find((t: BallparkTeam) => t.id === PUEBLO);
+    expect(pueblo.name).toBe("Renamed Chilies");
+    expect(pueblo.config.lighting).toBe(90000);
+    expect(byId(CRICKET).summary.ranges.lighting.max).toBe(90000);
   });
 
-  it("serves the last good copy when a refresh fails", async () => {
-    mockDb();
+  it("asks the game for at most 100 teams per call", async () => {
+    const world = fixtureWorld();
+    const many = Array.from({ length: 230 }, (_, i): BallparkTeam => ({
+      id: `t${i}`, leagueId: CRICKET, location: "Town", name: `Team ${i}`, emoji: "", color: "", ballparkName: null, config: null,
+    }));
+    world.active.push(...many.map((t) => t.id));
+    world.leagues[CRICKET].Teams.push(...many.map((t) => t.id));
+    world.docs.push(...many.map(doc));
+    mockSources(world);
+    const { GET } = await import("../ballparks/route");
+    const body = await (await GET(req("/api/ballparks"))).json();
+    expect(fetchTeamsBrief.mock.calls.map(([ids]) => ids.length)).toEqual([100, 100, 61]);
+    expect(body.leagues.find((l: { id: string }) => l.id === CRICKET).teams).toHaveLength(253);
+  });
+
+  it("serves repeat calls from the 15-minute cache", async () => {
+    mockSources();
     const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
     const { GET } = await import("../ballparks/route");
     await GET(req("/api/ballparks"));
+    now.mockReturnValue(1_000_000 + 14 * 60 * 1000);
+    await GET(req("/api/ballparks"));
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(fetchLeague).toHaveBeenCalledTimes(3);
 
-    now.mockReturnValue(1_000_000 + 61 * 60 * 1000);
-    query.mockRejectedValue(new Error("MMOLDB down"));
+    now.mockReturnValue(1_000_000 + 16 * 60 * 1000);
+    await GET(req("/api/ballparks"));
+    expect(fetchLeague).toHaveBeenCalledTimes(6);
+  });
+
+  it("serves the last good copy when a refresh fails", async () => {
+    mockSources();
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { GET } = await import("../ballparks/route");
+    await GET(req("/api/ballparks"));
+
+    now.mockReturnValue(1_000_000 + 16 * 60 * 1000);
+    fetchLeague.mockRejectedValue(new Error("game API down"));
     const res = await GET(req("/api/ballparks"));
     expect(res.status).toBe(200);
     expect((await res.json()).game.active).toBe(31);

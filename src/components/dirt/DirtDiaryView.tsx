@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { BallparkTeam, LiveBallpark } from "@/lib/ballpark";
+import { summarizeParks, type BallparkTeam, type LiveBallpark } from "@/lib/ballpark";
 import type { BallparkLeague, BallparksPayload } from "@/lib/ballpark-data";
 import { BASE_PATH } from "@/lib/constants";
 import type { FenceStyle } from "@/lib/park-geometry";
@@ -192,7 +192,11 @@ export function DirtDiaryView() {
   const isDefault = !team?.config;
   const park = team?.config ?? payload.probableDefault;
   const teamLabel = isDefault ? "Probable default" : team?.ballparkName || (team ? fullTeamName(team) : "");
-  const sum = league.summary;
+  // The selected park is read live and the league list can be up to 15 minutes old.
+  // Count the live settings in the ranges so the park always sits inside its league's span.
+  const withLive = (teams: BallparkTeam[]) => teams.map((t) => (liveTeam && t.id === liveTeam.id ? liveTeam : t));
+  const sum = liveTeam ? summarizeParks(withLive(league.teams)) : league.summary;
+  const gameRanges = liveTeam ? summarizeParks(withLive(payload.leagues.flatMap((l) => l.teams))).ranges : payload.game.ranges;
 
   return (
     <div className={s.root}>
@@ -203,7 +207,7 @@ export function DirtDiaryView() {
           <h2 id="league-ranges-heading" className={s["card-heading"]}>League ranges</h2>
           <span className={s["card-meta"]}>Game-wide scale &middot; league min / avg / max</span>
         </div>
-        <LeagueRanges game={payload.game.ranges} league={sum.ranges} park={park} isDefault={isDefault} teamLabel={teamLabel} />
+        <LeagueRanges game={gameRanges} league={sum.ranges} park={park} isDefault={isDefault} teamLabel={teamLabel} />
       </section>
 
       <section className={`${s.card} ${s["ballpark-card"]}`} aria-labelledby="ballpark-title">

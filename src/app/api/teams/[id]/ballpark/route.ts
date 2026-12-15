@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { LiveBallpark } from "@/lib/ballpark";
+import { teamFromApi, type LiveBallpark } from "@/lib/ballpark";
 import { fetchTeamBallpark, MmolbApiNotFoundError } from "@/lib/mmolb-api";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { validateId } from "@/lib/validation";
@@ -18,27 +18,8 @@ export async function GET(
 
   try {
     const team = await fetchTeamBallpark(id);
-    const c = team.BallparkConfig;
     const body: LiveBallpark = {
-      id: team._id,
-      leagueId: team.League ?? "",
-      location: team.Location ?? "",
-      name: team.Name ?? "",
-      emoji: team.Emoji ?? "",
-      color: team.Color ?? "",
-      ballparkName: team.BallparkName ?? null,
-      config: c
-        ? {
-            surface: c.PlayingSurface,
-            leftField: c.LeftFieldDepth,
-            centerField: c.CenterFieldDepth,
-            rightField: c.RightFieldDepth,
-            wallHeight: c.WallHeight,
-            basepathLength: c.BasepathLength,
-            foulTerritoryLine: c.FoulTerritoryLine,
-            lighting: c.Lighting,
-          }
-        : null,
+      ...teamFromApi(team, team.League ?? ""),
       relics: Array.isArray(team.BallparkRelics) ? team.BallparkRelics : [],
     };
     return NextResponse.json(body, {

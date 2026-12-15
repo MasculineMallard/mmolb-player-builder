@@ -5,13 +5,14 @@ vi.mock("@/lib/mmolb-api", () => ({
   fetchPlayer: vi.fn(),
   fetchPlayerFeed: vi.fn(),
   fetchPlayerRecord: vi.fn(),
+  fetchSeasonNumber: vi.fn(),
   fetchState: vi.fn(),
 }));
 vi.mock("@/lib/player-data", () => ({
   getTeamRoster: vi.fn(),
 }));
 
-import { fetchPlayer, fetchPlayerFeed, fetchPlayerRecord, fetchState } from "@/lib/mmolb-api";
+import { fetchPlayer, fetchPlayerFeed, fetchPlayerRecord, fetchSeasonNumber, fetchState } from "@/lib/mmolb-api";
 import type { MmolbApiPlayer } from "@/lib/mmolb-api";
 import { getTeamRoster } from "@/lib/player-data";
 import { GET } from "@/app/api/teams/[id]/preseason/route";
@@ -19,12 +20,15 @@ import { GET } from "@/app/api/teams/[id]/preseason/route";
 const mockFetchPlayer = vi.mocked(fetchPlayer);
 const mockFetchPlayerFeed = vi.mocked(fetchPlayerFeed);
 const mockFetchPlayerRecord = vi.mocked(fetchPlayerRecord);
+const mockFetchSeasonNumber = vi.mocked(fetchSeasonNumber);
 const mockFetchState = vi.mocked(fetchState);
 const mockGetTeamRoster = vi.mocked(getTeamRoster);
+const LEAGUES = { GreaterLeagues: [], LesserLeagues: [] };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockFetchState.mockResolvedValue({ SeasonID: "season-16", Day: 313, SeasonStatus: "Offseason" });
+  mockFetchState.mockResolvedValue({ SeasonID: "season-16", Day: 313, SeasonStatus: "Offseason", ...LEAGUES });
+  mockFetchSeasonNumber.mockResolvedValue(16);
   mockGetTeamRoster.mockResolvedValue([{
     mmolbPlayerId: "player-1",
     firstName: "Test",
@@ -95,7 +99,7 @@ describe("GET /api/teams/[id]/preseason", () => {
   });
 
   it("preserves the entire pitching line when Dude Karapetyan is renamed Lori Lugo", async () => {
-    mockFetchState.mockResolvedValue({ SeasonID: "season-17", Day: 405, SeasonStatus: "Offseason" });
+    mockFetchState.mockResolvedValue({ SeasonID: "season-17", Day: 405, SeasonStatus: "Offseason", ...LEAGUES });
     mockGetTeamRoster.mockResolvedValue([{
       mmolbPlayerId: "player-1", firstName: "Dude", lastName: "Karapetyan", name: "Dude Karapetyan",
       level: 23, slot: "SP4", position: "SP", isBench: false,
@@ -153,6 +157,40 @@ describe("GET /api/teams/[id]/preseason", () => {
 
     expect(response.status).toBe(200);
     expect((await response.json())[0].dataWarnings).toEqual(["attributes unavailable"]);
+  });
+
+  it("asks the game for the season number when no record names it, and leaves it off if that fails", async () => {
+    mockFetchPlayer.mockRejectedValue(new Error("player endpoint down"));
+    mockFetchPlayerRecord.mockResolvedValue({ records: [] });
+    mockFetchPlayerFeed.mockResolvedValue({ has_more: false, feed: [] });
+    mockFetchSeasonNumber.mockResolvedValue(18);
+    const load = () => GET(
+      new NextRequest("http://localhost/pop/api/teams/team-1/preseason"),
+      { params: Promise.resolve({ id: "team-1" }) },
+    );
+
+    expect((await load()).headers.get("X-MMOLB-Season-Number")).toBe("18");
+
+    mockFetchSeasonNumber.mockRejectedValue(new Error("seasons down"));
+    const response = await load();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-MMOLB-Season-Number")).toBeNull();
+  });
+
+  it("does not ask the game when a record already names the season", async () => {
+    mockFetchPlayer.mockRejectedValue(new Error("player endpoint down"));
+    mockFetchPlayerRecord.mockResolvedValue({ records: [{
+      FirstName: "Test", LastName: "Batter", PlayerID: "player-1", Season: 16, SeasonID: "season-16",
+      SeasonStatus: "Offseason", Stats: {}, _id: "record-1",
+    }] });
+    mockFetchPlayerFeed.mockResolvedValue({ has_more: false, feed: [] });
+
+    const response = await GET(
+      new NextRequest("http://localhost/pop/api/teams/team-1/preseason"),
+      { params: Promise.resolve({ id: "team-1" }) },
+    );
+    expect(response.headers.get("X-MMOLB-Season-Number")).toBe("16");
+    expect(mockFetchSeasonNumber).not.toHaveBeenCalled();
   });
 
   it("selects the current Regular Season record when requested", async () => {
