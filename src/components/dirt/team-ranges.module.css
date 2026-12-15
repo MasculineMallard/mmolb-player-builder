@@ -115,6 +115,19 @@
 }
 .test b { font: 600 12px/1.5 var(--font-geist-mono), monospace; color: white; text-align: right; }
 .info strong, .explanation strong { color: var(--foreground); }
+.record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 18px;
+  padding: 2px 16px 8px;
+  color: var(--subtle);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.record strong, .record b { color: white; font-weight: 700; }
+.record small { font-size: 11.5px; }
+.record .source { font-size: 11.5px; }
 .key { gap: 6px 20px; padding: 0 16px 12px; }
 .key strong { color: white; font-weight: 600; }
 .under { --marker: #ffcf32; --flag: #ffdf73; --halo: #ffcc36; --wash: #302b19; }
@@ -236,6 +249,7 @@
   .title, .controls { width: 100%; justify-content: space-between; column-gap: 6px; }
   .controls, .key, .title span, .sideTitle span, .thresholds, .note { font-size: 11px; }
   .key { column-gap: 14px; }
+  .record { padding-inline: 10px; column-gap: 14px; font-size: 12px; }
   .picker summary { padding-inline: 7px; gap: 6px; }
   .note > span:last-child { min-height: 2lh; }
   .foot { font-size: 12px; }

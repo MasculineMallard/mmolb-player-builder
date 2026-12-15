@@ -38,6 +38,9 @@ describe("GET team splits", () => {
     expect(res.headers.get("cache-control")).toBe("no-store");
     const data: TeamSample = await res.json();
     expect(data.seasons[18]).toMatchObject({ home: 1, away: 0, lastDay: 3, omitted: 1 });
+    // Won 5-3 at home in S18; lost 3-5 away in S17; the game with no final yet counts neither way.
+    expect(data.seasons[18].record).toEqual({ home: { w: 1, l: 0 }, away: { w: 0, l: 0 } });
+    expect(data.seasons[17].record).toEqual({ home: { w: 0, l: 0 }, away: { w: 0, l: 1 } });
     expect(query.mock.calls[0][1]).toEqual([id]);
     expect(query.mock.calls[1][1]).toEqual([["1","3"]]);
     const standard = testSplits(data, [17, 18], false)!;
@@ -70,7 +73,10 @@ describe("GET team splits", () => {
     const responses = await Promise.all([get("other"), get("other")]);
     expect(query).toHaveBeenCalledTimes(2);
     for (const response of responses) {
-      expect((await response.json()).seasons[18]).toMatchObject({ omitted: 1, home: 0, away: 1 });
+      // The home win's play-by-play is incomplete, so it leaves the sample but still counts in the record.
+      expect((await response.json()).seasons[18]).toMatchObject({
+        omitted: 1, home: 0, away: 1, record: { home: { w: 1, l: 0 }, away: { w: 0, l: 1 } },
+      });
     }
     query.mockResolvedValueOnce(games).mockResolvedValueOnce({ rows: [...halves(1), ...halves(2)] });
     const refreshed = await (await get("other")).json();

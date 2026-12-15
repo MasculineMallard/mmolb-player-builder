@@ -17,7 +17,7 @@ function team(id: string, year: number): TeamSample {
   const home = Array(30).fill(2);
   const road = Array(30).fill(4);
   home[1] = 8;
-  const season = { home: 1, away: 1, lastDay: 61, omitted: 0, games: [home, road] };
+  const season = { home: 1, away: 1, lastDay: 61, omitted: 0, games: [home, road], record: { home: { w: 1, l: 0 }, away: { w: 0, l: 1 } } };
   return { id, currentSeason: year, seasons: { [year - 1]: season, [year]: season } };
 }
 
@@ -91,6 +91,25 @@ it("checks fresh data per team, preserves a comparison across parks and defaults
   expect(fetcher).toHaveBeenCalledTimes(3);
 });
 
+it("shows the home and away record for the selected seasons, with win percentages", async () => {
+  // The Badgers' MMOLDB finals on 2026-12-15 (S17 + S18 is 48-55 home, 43-61 away).
+  const data = team("badgers", 18);
+  data.seasons[17] = { ...data.seasons[17], record: { home: { w: 26, l: 34 }, away: { w: 23, l: 37 } } };
+  data.seasons[18] = { ...data.seasons[18], record: { home: { w: 22, l: 21 }, away: { w: 20, l: 24 } } };
+  vi.stubGlobal("Worker", TestWorker);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(data)));
+  render(<TeamRanges teamId="badgers" />);
+  const line = (await screen.findByText("Record")).closest("p");
+  if (!line) throw new Error("the record should be its own line");
+  const shows = (...texts: string[]) => texts.forEach(t => expect(within(line).getByText(t)).toBeTruthy());
+  shows("48–55", ".466", "43–61", ".413", "48 wins, 55 losses", "43 wins, 61 losses", "S17 + S18 · completed games in MMOLDB");
+
+  fireEvent.click(screen.getByText("S17 + S18"));
+  fireEvent.click(screen.getByLabelText(/Season 17/));
+  await waitFor(() => expect(within(line).getByText("22–21")).toBeTruthy());
+  shows(".512", "20–24", ".455", "S18 · completed games in MMOLDB");
+});
+
 it("keeps the table space during tab and season changes without exposing outdated results", async () => {
   const pending: Array<() => void> = [];
   class PausedWorker extends TestWorker {
@@ -125,7 +144,7 @@ it("keeps the table space during tab and season changes without exposing outdate
 
 it("keeps the comparison layout when the selected season has no usable games", async () => {
   const data = team("first", 19);
-  data.seasons[19] = { home: 0, away: 0, lastDay: 0, omitted: 0, games: [] };
+  data.seasons[19] = { home: 0, away: 0, lastDay: 0, omitted: 0, games: [], record: { home: { w: 0, l: 0 }, away: { w: 0, l: 0 } } };
   vi.stubGlobal("Worker", TestWorker);
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(data)));
   render(<TeamRanges teamId="first" />);
@@ -136,6 +155,9 @@ it("keeps the comparison layout when the selected season has no usable games", a
   expect(table.isConnected).toBe(true);
   expect(screen.queryByRole("table")).toBeNull();
   expect(screen.queryByText("1 home · 1 away")).toBeNull();
+  // A season with no finals reads 0–0 with no win percentage.
+  expect(screen.getAllByText("0–0")).toHaveLength(2);
+  expect(screen.queryByText(/NaN/)).toBeNull();
   fireEvent.click(screen.getByLabelText(/Season 18/));
   expect(await screen.findByRole("table", { name: "Pitching home and away" })).toBe(table);
 });

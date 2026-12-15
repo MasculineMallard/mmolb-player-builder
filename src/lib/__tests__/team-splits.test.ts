@@ -10,7 +10,7 @@ function season(home: number, away: number): SeasonSample {
     game[7] = 3;
     return game;
   });
-  return { home, away, games, lastDay: games.length, omitted: 0 };
+  return { home, away, games, lastDay: games.length, omitted: 0, record: { home: { w: 0, l: 0 }, away: { w: 0, l: 0 } } };
 }
 
 describe("home and away rates", () => {
