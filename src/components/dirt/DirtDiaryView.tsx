@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { summarizeParks, type BallparkTeam, type LiveBallpark } from "@/lib/ballpark";
 import type { BallparkLeague, BallparksPayload } from "@/lib/ballpark-data";
@@ -26,6 +26,8 @@ const WALL_STYLES: Array<{ value: FenceStyle; label: string }> = [
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 type LiveEntry = { status: "ready"; team: LiveBallpark } | { status: "error" };
+// The team route's own cache is 60 seconds, so a newer read would return the same doc.
+const LIVE_TTL_MS = 60 * 1000;
 
 export function fullTeamName(team: Pick<BallparkTeam, "location" | "name">): string {
   return [team.location, team.name].filter(Boolean).join(" ");
@@ -91,7 +93,6 @@ export function DirtDiaryView() {
     );
   }, [payload, leagueId, teamId]);
 
-  const groups = useMemo(() => splitTeams(league?.teams ?? []), [league]);
   const row = league ? (league.teams.find((t) => t.id === teamId) ?? league.teams.find((t) => t.id === defaultTeamId(league)) ?? null) : null;
   const selectedTeamId = row?.id ?? null;
 
@@ -106,25 +107,41 @@ export function DirtDiaryView() {
     if (next !== window.location.search) window.history.replaceState(window.history.state, "", next);
   }, [league, selectedTeamId]);
 
-  // The park card reads the game API live (MMOLDB lags about a day) and carries the relics.
+  // The park card reads the game API live and carries the relics. Picking a team again retries a
+  // failed read and redoes one more than a minute old; a failed redo keeps the last good read.
   const liveEntry = selectedTeamId ? live[selectedTeamId] : undefined;
+  const liveReadAt = useRef<Record<string, number>>({});
   useEffect(() => {
-    if (!selectedTeamId || liveEntry) return;
-    let cancelled = false;
+    if (!selectedTeamId) return;
     const id = selectedTeamId;
+    const readAt = liveReadAt.current[id];
+    if (readAt !== undefined && Date.now() - readAt < LIVE_TTL_MS) return;
+    let cancelled = false;
     fetch(`${BASE_PATH}/api/teams/${encodeURIComponent(id)}/ballpark`, { signal: AbortSignal.timeout(30000) })
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status));
         const team = (await res.json()) as LiveBallpark;
-        if (!cancelled) setLive((cur) => ({ ...cur, [id]: { status: "ready", team } }));
+        if (cancelled) return;
+        liveReadAt.current[id] = Date.now();
+        setLive((cur) => ({ ...cur, [id]: { status: "ready", team } }));
       })
       .catch(() => {
-        if (!cancelled) setLive((cur) => ({ ...cur, [id]: { status: "error" } }));
+        if (!cancelled) setLive((cur) => (cur[id]?.status === "ready" ? cur : { ...cur, [id]: { status: "error" } }));
       });
     return () => {
       cancelled = true;
     };
-  }, [selectedTeamId, liveEntry]);
+  }, [selectedTeamId]);
+
+  // The league list can be up to 15 minutes old. While the selected team is still in this league, its live
+  // doc replaces the listed one in the picker, ranges and surface counts, so its park always sits inside the span.
+  const liveTeam = liveEntry?.status === "ready" ? liveEntry.team : null;
+  const foldIn = liveTeam && league && liveTeam.leagueId === league.id ? liveTeam : null;
+  const leagueTeams = useMemo(
+    () => (league?.teams ?? []).map((t) => (foldIn && t.id === foldIn.id ? foldIn : t)),
+    [league, foldIn],
+  );
+  const groups = useMemo(() => splitTeams(leagueTeams), [leagueTeams]);
 
   const header = (
     <div className={s["title-row"]}>
@@ -182,7 +199,6 @@ export function DirtDiaryView() {
     );
   }
 
-  const liveTeam = liveEntry?.status === "ready" ? liveEntry.team : null;
   const team: BallparkTeam | null = liveTeam ?? row;
   const relicState: RelicState = !liveEntry
     ? { status: "loading" }
@@ -192,11 +208,10 @@ export function DirtDiaryView() {
   const isDefault = !team?.config;
   const park = team?.config ?? payload.probableDefault;
   const teamLabel = isDefault ? "Probable default" : team?.ballparkName || (team ? fullTeamName(team) : "");
-  // The selected park is read live and the league list can be up to 15 minutes old.
-  // Count the live settings in the ranges so the park always sits inside its league's span.
-  const withLive = (teams: BallparkTeam[]) => teams.map((t) => (liveTeam && t.id === liveTeam.id ? liveTeam : t));
-  const sum = liveTeam ? summarizeParks(withLive(league.teams)) : league.summary;
-  const gameRanges = liveTeam ? summarizeParks(withLive(payload.leagues.flatMap((l) => l.teams))).ranges : payload.game.ranges;
+  const sum = foldIn ? summarizeParks(leagueTeams) : league.summary;
+  const gameRanges = foldIn
+    ? summarizeParks(payload.leagues.flatMap((l) => (l.id === league.id ? leagueTeams : l.teams))).ranges
+    : payload.game.ranges;
 
   return (
     <div className={s.root}>

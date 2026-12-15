@@ -24,8 +24,8 @@ const BASEBALL = "6805db0cac48194de3cd3fe7";
 const SUPERSTAR = "6805db0cac48194de3cd3fe6";
 const PUEBLO = "6855b2eed613545fed9fce66";
 
-const cricket = fixture.leagues.Cricket as BallparkTeam[];
-const clover = fixture.leagues.Clover as BallparkTeam[];
+const cricket: BallparkTeam[] = fixture.leagues.Cricket;
+const clover: BallparkTeam[] = fixture.leagues.Clover;
 
 /** The game API's team doc for a fixture team. */
 function doc(t: BallparkTeam): MmolbApiTeamBrief {
@@ -76,8 +76,7 @@ function fixtureWorld(): World {
 
 function mockSources(world: World = fixtureWorld()) {
   query.mockImplementation(async (sql: string) => {
-    if (sql.includes("home_team_mmolb_id")) return { rows: world.active.map((team_id) => ({ team_id })) };
-    if (sql.includes("max(season)")) return { rows: [{ season: 18 }] };
+    if (sql.includes("team_ids")) return { rows: [{ season: 18, team_ids: world.active }] };
     throw new Error(`unexpected SQL: ${sql.slice(0, 60)}`);
   });
   // The game lists Greater leagues first; the Superstar league is in neither list.
@@ -110,7 +109,7 @@ describe("GET /api/ballparks", () => {
     const { GET } = await import("../ballparks/route");
     const res = await GET(req("/api/ballparks"));
     expect(res.status).toBe(200);
-    expect(res.headers.get("Cache-Control")).toContain("max-age=300");
+    expect(res.headers.get("Cache-Control")).toBe("public, max-age=60, stale-while-revalidate=60");
 
     const body = await res.json();
     expect(body.leagues.map((l: { name: string }) => l.name)).toEqual(["Clover", "Baseball", "Cricket"]);
@@ -181,6 +180,54 @@ describe("GET /api/ballparks", () => {
     expect(body.leagues.find((l: { id: string }) => l.id === CRICKET).teams).toHaveLength(253);
   });
 
+  it("reads a team the bulk reply left out on its own, and drops one the game no longer has", async () => {
+    const world = fixtureWorld();
+    const left = cricket.find((t) => t.config && t.id !== PUEBLO);
+    if (!left) throw new Error("fixture needs a customized Cricket park other than Pueblo");
+    world.docs = world.docs.filter((d) => d._id !== left.id && d._id !== PUEBLO);
+    mockSources(world);
+    const { MmolbApiNotFoundError } = await import("@/lib/mmolb-api");
+    fetchTeamBallpark.mockImplementation(async (id: string) => {
+      if (id === PUEBLO) throw new MmolbApiNotFoundError(`/team/${id}`);
+      return { ...doc(left), Name: "Read Alone", League: CRICKET, BallparkRelics: [] };
+    });
+    const { GET } = await import("../ballparks/route");
+    const body = await (await GET(req("/api/ballparks"))).json();
+
+    const teams: BallparkTeam[] = body.leagues.find((l: { id: string }) => l.id === CRICKET).teams;
+    expect(fetchTeamBallpark.mock.calls.map(([id]) => id).sort()).toEqual([left.id, PUEBLO].sort());
+    expect(teams.find((t) => t.id === left.id)?.name).toBe("Read Alone");
+    expect(teams.some((t) => t.id === PUEBLO)).toBe(false);
+    expect(teams).toHaveLength(22);
+  });
+
+  it("lets the team's own doc settle a team listed by two leagues", async () => {
+    const world = fixtureWorld();
+    world.leagues[BASEBALL].Teams.push(PUEBLO); // listed in Baseball and Cricket at once
+    mockSources(world);
+    const pueblo = world.docs.find((d) => d._id === PUEBLO);
+    if (!pueblo) throw new Error("fixture needs Pueblo");
+    fetchTeamBallpark.mockResolvedValue({ ...pueblo, League: CRICKET, BallparkRelics: [] });
+    const { GET } = await import("../ballparks/route");
+    const body = await (await GET(req("/api/ballparks"))).json();
+
+    const listed = (id: string) => body.leagues.find((l: { id: string }) => l.id === id).teams.map((t: BallparkTeam) => t.id);
+    expect(fetchTeamBallpark).toHaveBeenCalledWith(PUEBLO);
+    expect(listed(CRICKET)).toContain(PUEBLO);
+    expect(listed(BASEBALL)).not.toContain(PUEBLO);
+  });
+
+  it("refuses a bulk reply missing more than 20 teams instead of shrinking the leagues", async () => {
+    const world = fixtureWorld();
+    world.docs = world.docs.slice(0, 5);
+    mockSources(world);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { GET } = await import("../ballparks/route");
+    const res = await GET(req("/api/ballparks"));
+    expect(res.status).toBe(500);
+    expect(fetchTeamBallpark).not.toHaveBeenCalled();
+  });
+
   it("serves repeat calls from the 15-minute cache", async () => {
     mockSources();
     const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
@@ -188,7 +235,7 @@ describe("GET /api/ballparks", () => {
     await GET(req("/api/ballparks"));
     now.mockReturnValue(1_000_000 + 14 * 60 * 1000);
     await GET(req("/api/ballparks"));
-    expect(query).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(1);
     expect(fetchLeague).toHaveBeenCalledTimes(3);
 
     now.mockReturnValue(1_000_000 + 16 * 60 * 1000);
@@ -196,18 +243,31 @@ describe("GET /api/ballparks", () => {
     expect(fetchLeague).toHaveBeenCalledTimes(6);
   });
 
-  it("serves the last good copy when a refresh fails", async () => {
+  it("serves the last good copy when a refresh fails, and waits a minute before trying again", async () => {
     mockSources();
     const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { GET } = await import("../ballparks/route");
     await GET(req("/api/ballparks"));
+    expect(query).toHaveBeenCalledTimes(1);
 
     now.mockReturnValue(1_000_000 + 16 * 60 * 1000);
     fetchLeague.mockRejectedValue(new Error("game API down"));
     const res = await GET(req("/api/ballparks"));
     expect(res.status).toBe(200);
     expect((await res.json()).game.active).toBe(31);
+    expect(query).toHaveBeenCalledTimes(2);
+
+    // Requests inside the minute get the saved copy without another refresh.
+    now.mockReturnValue(1_000_000 + 16 * 60 * 1000 + 30_000);
+    expect((await GET(req("/api/ballparks"))).status).toBe(200);
+    expect(query).toHaveBeenCalledTimes(2);
+
+    // After it, the next request tries the game again and recovers.
+    mockSources();
+    now.mockReturnValue(1_000_000 + 17 * 60 * 1000 + 1);
+    expect((await GET(req("/api/ballparks"))).status).toBe(200);
+    expect(query).toHaveBeenCalledTimes(3);
   });
 
   it("returns 500 when the first load fails", async () => {
