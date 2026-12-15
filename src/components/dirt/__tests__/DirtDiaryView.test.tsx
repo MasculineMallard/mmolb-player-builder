@@ -333,6 +333,43 @@ describe("DirtDiaryView", () => {
     expect(fetchMock).toHaveBeenCalledWith(`/pop/api/teams/${top.id}/ballpark`, expect.anything());
   });
 
+  it("empties and disables the team picker when every team listed in a picked league has left it", async () => {
+    // Pineapple lists only Boston, but the game now has Boston in Clover.
+    current = payloadWith([pineapple[0]]);
+    liveOverrides = { [pineapple[0].id]: { ...pineapple[0], leagueId: CLOVER } };
+    search.value = `league=${PINEAPPLE}`;
+    render(<DirtDiaryView />);
+    expect(await screen.findByText(/No team in this league/)).toBeTruthy();
+    const teamSelect = screen.getByLabelText("Select team ballpark");
+    if (!(teamSelect instanceof HTMLSelectElement)) throw new Error("team picker should be a select");
+    expect(teamSelect.disabled).toBe(true);
+    expect(teamSelect.options).toHaveLength(0);
+    const leagueSelect = screen.getByLabelText("Select league");
+    if (!(leagueSelect instanceof HTMLSelectElement)) throw new Error("league picker should be a select");
+    expect(leagueSelect.value).toBe(PINEAPPLE);
+    await waitFor(() => expect(window.location.search).toBe(`?league=${PINEAPPLE}`));
+  });
+
+  it("keeps the listed park when the team's live read names a league that isn't listed", async () => {
+    const pueblo = cricket.find((t) => t.id === PUEBLO);
+    if (!pueblo?.config) throw new Error("fixture needs Pueblo's customized park");
+    liveOverrides = { [PUEBLO]: { ...pueblo, leagueId: "unlisted-league", config: { ...pueblo.config, lighting: 90000 } } };
+    search.value = `team=${PUEBLO}`;
+    render(<DirtDiaryView />);
+    // Relics come from the live read, so this waits for it.
+    await waitFor(() => expect(screen.getAllByTestId("relic-icon")).toHaveLength(4));
+    const row = screen.getByTestId("range-lighting");
+    expect(within(row).getByTestId("park-value").textContent).toBe(formatSetting(pueblo.config.lighting, "lighting"));
+    expect(within(row).getByTitle("League min / avg / max").textContent).toMatch(/\/80K$/);
+    const leagueSelect = screen.getByLabelText("Select league");
+    const teamSelect = screen.getByLabelText("Select team ballpark");
+    if (!(leagueSelect instanceof HTMLSelectElement) || !(teamSelect instanceof HTMLSelectElement)) {
+      throw new Error("pickers should be selects");
+    }
+    expect(leagueSelect.value).toBe(CRICKET);
+    expect(teamSelect.value).toBe(PUEBLO);
+  });
+
   it("reuses a live read for a minute, then reads again, and keeps the last good read if that fails", async () => {
     const pueblo = cricket.find((t) => t.id === PUEBLO);
     const other = cricket.find((t) => t.id !== PUEBLO && t.config);

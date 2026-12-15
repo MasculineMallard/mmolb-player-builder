@@ -48,12 +48,15 @@ function splitTeams(teams: BallparkTeam[]): { custom: BallparkTeam[]; def: Ballp
   };
 }
 
-// A league's opening team, leaving out any team whose live read already puts it in another league.
+// Whether the team's live read, if there is one, puts it in another league.
+function hasLeft(t: BallparkTeam, leagueId: string, live: Record<string, LiveEntry>): boolean {
+  const e = live[t.id];
+  return e?.status === "ready" && e.team.leagueId !== leagueId;
+}
+
+// A league's opening team, leaving out any team known to have left it.
 function defaultTeamId(league: BallparkLeague, live: Record<string, LiveEntry>): string | null {
-  const here = league.teams.filter((t) => {
-    const e = live[t.id];
-    return e?.status !== "ready" || e.team.leagueId === league.id;
-  });
+  const here = league.teams.filter((t) => !hasLeft(t, league.id, live));
   if (here.some((t) => t.id === DEFAULT_TEAM)) return DEFAULT_TEAM;
   const { custom, def } = splitTeams(here);
   return custom[0]?.id ?? def[0]?.id ?? null;
@@ -161,7 +164,11 @@ export function DirtDiaryView() {
     const teams = (league?.teams ?? []).map((t) => (foldIn && t.id === foldIn.id ? foldIn : t));
     return foldIn && !teams.includes(foldIn) ? [...teams, foldIn] : teams;
   }, [league, foldIn]);
-  const groups = useMemo(() => splitTeams(leagueTeams), [leagueTeams]);
+  // The picker leaves out teams known to have left, except the one on screen.
+  const groups = useMemo(
+    () => splitTeams(leagueTeams.filter((t) => t.id === selectedTeamId || !league || !hasLeft(t, league.id, live))),
+    [leagueTeams, selectedTeamId, league, live],
+  );
 
   const header = (
     <div className={s["title-row"]}>
@@ -219,7 +226,8 @@ export function DirtDiaryView() {
     );
   }
 
-  const team: BallparkTeam | null = liveTeam ?? row;
+  // A live doc naming a league that isn't listed can't be placed against any league's ranges; the listed park stands.
+  const team: BallparkTeam | null = foldIn ?? row;
   const relicState: RelicState = !liveEntry
     ? { status: "loading" }
     : liveEntry.status === "error"
@@ -260,7 +268,7 @@ export function DirtDiaryView() {
                 className={s["team-select"]}
                 aria-label="Select team ballpark"
                 value={selectedTeamId ?? ""}
-                disabled={league.teams.length === 0}
+                disabled={groups.custom.length + groups.def.length === 0}
                 onChange={(e) => {
                   // Pin the league on screen: it may have been reached by following a moved team, not the league picker.
                   setLeagueId(league.id);
