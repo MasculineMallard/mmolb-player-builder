@@ -169,16 +169,12 @@ export function DirtDiaryView() {
     };
   }, [selectedTeamId]);
 
-  // The league list can be up to 15 minutes old. The selected team's live doc replaces (or, after a move, joins)
-  // the listed teams in the ranges and surface counts, so its park always sits inside its league's span.
+  // The league list can be up to 15 minutes old. The picker, ranges and surface counts all take in who plays here as
+  // best known (live reads included), and always the team on screen, so its park sits inside its league's span.
   const liveTeam = liveEntry?.status === "ready" ? liveEntry.team : null;
   const foldIn = liveTeam && league && liveTeam.leagueId === league.id ? liveTeam : null;
-  const leagueTeams = useMemo(() => {
-    const teams = (league?.teams ?? []).map((t) => (foldIn && t.id === foldIn.id ? foldIn : t));
-    return foldIn && !teams.includes(foldIn) ? [...teams, foldIn] : teams;
-  }, [league, foldIn]);
-  // The picker offers who plays here as best known, and always the team on screen.
-  const groups = useMemo(() => splitTeams(row && !here.some((t) => t.id === row.id) ? [...here, row] : here), [here, row]);
+  const leagueTeams = useMemo(() => (row && !here.some((t) => t.id === row.id) ? [...here, row] : here), [here, row]);
+  const groups = useMemo(() => splitTeams(leagueTeams), [leagueTeams]);
 
   const header = (
     <div className={s["title-row"]}>
@@ -246,12 +242,11 @@ export function DirtDiaryView() {
   const isDefault = !team?.config;
   const park = team?.config ?? payload.probableDefault;
   const teamLabel = isDefault ? "Probable default" : team?.ballparkName || (team ? fullTeamName(team) : "");
-  const sum = foldIn ? summarizeParks(leagueTeams) : league.summary;
-  const gameRanges = foldIn
-    ? summarizeParks(
-        payload.leagues.flatMap((l) => (l.id === league.id ? leagueTeams : l.teams.filter((t) => t.id !== foldIn.id))),
-      ).ranges
-    : payload.game.ranges;
+  // Other leagues also count by best-known membership, so a moved team is counted once, in its new league.
+  const sum = summarizeParks(leagueTeams);
+  const gameRanges = summarizeParks(
+    payload.leagues.flatMap((l) => (l.id === league.id ? leagueTeams : teamsIn(l, live))),
+  ).ranges;
 
   return (
     <div className={s.root}>

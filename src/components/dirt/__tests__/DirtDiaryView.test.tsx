@@ -268,10 +268,11 @@ describe("DirtDiaryView", () => {
     expect(leagueSelect.value).toBe(CLOVER);
   });
 
-  it("keeps a followed team in its new league's picker after picking another team, and out of its old league's", async () => {
+  it("keeps a followed team in its new league's picker and ranges after picking another team, and out of its old league's", async () => {
     const pueblo = cricket.find((t) => t.id === PUEBLO);
     if (!pueblo?.config) throw new Error("fixture needs Pueblo's customized park");
-    liveOverrides = { [PUEBLO]: { ...pueblo, leagueId: CLOVER } };
+    // 90K lights: above every listed park, so Clover's span and the game-wide max show whether Pueblo is counted.
+    liveOverrides = { [PUEBLO]: { ...pueblo, leagueId: CLOVER, config: { ...pueblo.config, lighting: 90000 } } };
     search.value = `team=${PUEBLO}`;
     render(<DirtDiaryView />);
     const leagueSelect = screen.getByLabelText("Select league");
@@ -285,6 +286,9 @@ describe("DirtDiaryView", () => {
     fireEvent.change(teamSelect, { target: { value: clover[0].id } });
     await waitFor(() => expect(window.location.search).toBe(`?league=${CLOVER}&team=${clover[0].id}`));
     expect(options()).toContain(PUEBLO);
+    const lighting = () => screen.getByTestId("range-lighting");
+    expect(within(lighting()).getByTitle("League min / avg / max").textContent).toMatch(/\/90K$/);
+    expect(within(lighting()).getByTitle("Game-wide max").textContent).toBe("90K");
     fireEvent.change(teamSelect, { target: { value: PUEBLO } });
     expect(await screen.findByRole("heading", { level: 2, name: "State Fairgrounds" })).toBeTruthy();
     await waitFor(() => expect(window.location.search).toBe(`?league=${CLOVER}&team=${PUEBLO}`));
@@ -292,6 +296,9 @@ describe("DirtDiaryView", () => {
     fireEvent.change(leagueSelect, { target: { value: CRICKET } });
     await waitFor(() => expect(cricket.map((t) => t.id)).toContain(teamSelect.value));
     expect(options()).not.toContain(PUEBLO);
+    const customized = cricket.filter((t) => t.config).length - 1;
+    expect(teamSelect.querySelector("optgroup")?.getAttribute("label")).toBe(`Customized parks (${customized})`);
+    expect(within(lighting()).getByTitle("Game-wide max").textContent).toBe("90K");
   });
 
   it("reopens a moved team's corrected link on that team, not its new league's top park", async () => {
