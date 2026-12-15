@@ -268,6 +268,32 @@ describe("DirtDiaryView", () => {
     expect(leagueSelect.value).toBe(CLOVER);
   });
 
+  it("keeps a followed team in its new league's picker after picking another team, and out of its old league's", async () => {
+    const pueblo = cricket.find((t) => t.id === PUEBLO);
+    if (!pueblo?.config) throw new Error("fixture needs Pueblo's customized park");
+    liveOverrides = { [PUEBLO]: { ...pueblo, leagueId: CLOVER } };
+    search.value = `team=${PUEBLO}`;
+    render(<DirtDiaryView />);
+    const leagueSelect = screen.getByLabelText("Select league");
+    const teamSelect = screen.getByLabelText("Select team ballpark");
+    if (!(leagueSelect instanceof HTMLSelectElement) || !(teamSelect instanceof HTMLSelectElement)) {
+      throw new Error("pickers should be selects");
+    }
+    const options = () => [...teamSelect.options].map((o) => o.value);
+    await waitFor(() => expect(leagueSelect.value).toBe(CLOVER));
+
+    fireEvent.change(teamSelect, { target: { value: clover[0].id } });
+    await waitFor(() => expect(window.location.search).toBe(`?league=${CLOVER}&team=${clover[0].id}`));
+    expect(options()).toContain(PUEBLO);
+    fireEvent.change(teamSelect, { target: { value: PUEBLO } });
+    expect(await screen.findByRole("heading", { level: 2, name: "State Fairgrounds" })).toBeTruthy();
+    await waitFor(() => expect(window.location.search).toBe(`?league=${CLOVER}&team=${PUEBLO}`));
+
+    fireEvent.change(leagueSelect, { target: { value: CRICKET } });
+    await waitFor(() => expect(cricket.map((t) => t.id)).toContain(teamSelect.value));
+    expect(options()).not.toContain(PUEBLO);
+  });
+
   it("reopens a moved team's corrected link on that team, not its new league's top park", async () => {
     const pueblo = cricket.find((t) => t.id === PUEBLO);
     if (!pueblo?.config) throw new Error("fixture needs Pueblo's customized park");

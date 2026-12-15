@@ -48,18 +48,29 @@ function splitTeams(teams: BallparkTeam[]): { custom: BallparkTeam[]; def: Ballp
   };
 }
 
-// Whether the team's live read, if there is one, puts it in another league.
-function hasLeft(t: BallparkTeam, leagueId: string, live: Record<string, LiveEntry>): boolean {
-  const e = live[t.id];
-  return e?.status === "ready" && e.team.leagueId !== leagueId;
+// Who plays in a league as best known: its listed teams (as last read live, if read) less those whose live read puts
+// them elsewhere, plus those whose live read puts them here.
+function teamsIn(league: BallparkLeague, live: Record<string, LiveEntry>): BallparkTeam[] {
+  const teams: BallparkTeam[] = [];
+  for (const t of league.teams) {
+    const e = live[t.id];
+    if (e?.status !== "ready") teams.push(t);
+    else if (e.team.leagueId === league.id) teams.push(e.team);
+  }
+  for (const e of Object.values(live)) {
+    if (e.status === "ready" && e.team.leagueId === league.id && !league.teams.some((t) => t.id === e.team.id)) {
+      teams.push(e.team);
+    }
+  }
+  return teams;
 }
 
-// A league's opening team, leaving out any team known to have left it.
-function defaultTeamId(league: BallparkLeague, live: Record<string, LiveEntry>): string | null {
-  const here = league.teams.filter((t) => !hasLeft(t, league.id, live));
-  if (here.some((t) => t.id === DEFAULT_TEAM)) return DEFAULT_TEAM;
-  const { custom, def } = splitTeams(here);
-  return custom[0]?.id ?? def[0]?.id ?? null;
+// A league's opening team: the Badgers if they play there, else its top park.
+function defaultTeam(teams: BallparkTeam[]): BallparkTeam | null {
+  const badgers = teams.find((t) => t.id === DEFAULT_TEAM);
+  if (badgers) return badgers;
+  const { custom, def } = splitTeams(teams);
+  return custom[0] ?? def[0] ?? null;
 }
 
 export function DirtDiaryView() {
@@ -109,13 +120,15 @@ export function DirtDiaryView() {
     );
   }, [payload, wantTeam, chosenLeague, picked]);
 
+  const here = useMemo(() => (league ? teamsIn(league, live) : []), [league, live]);
   // A team that moved here after the list was read isn't in it yet; its live doc stands in.
-  const row = league
-    ? (league.teams.find((t) => t.id === wantTeam) ??
-      (picked?.leagueId === league.id ? picked : undefined) ??
-      league.teams.find((t) => t.id === defaultTeamId(league, live)) ??
-      null)
-    : null;
+  const row = useMemo(
+    () =>
+      league
+        ? (league.teams.find((t) => t.id === wantTeam) ?? (picked?.leagueId === league.id ? picked : undefined) ?? defaultTeam(here))
+        : null,
+    [league, wantTeam, picked, here],
+  );
   const selectedTeamId = row?.id ?? null;
 
   // League and team live in the URL (?league=&team=) so a park can be shared.
@@ -157,18 +170,15 @@ export function DirtDiaryView() {
   }, [selectedTeamId]);
 
   // The league list can be up to 15 minutes old. The selected team's live doc replaces (or, after a move, joins)
-  // the listed teams in the picker, ranges and surface counts, so its park always sits inside its league's span.
+  // the listed teams in the ranges and surface counts, so its park always sits inside its league's span.
   const liveTeam = liveEntry?.status === "ready" ? liveEntry.team : null;
   const foldIn = liveTeam && league && liveTeam.leagueId === league.id ? liveTeam : null;
   const leagueTeams = useMemo(() => {
     const teams = (league?.teams ?? []).map((t) => (foldIn && t.id === foldIn.id ? foldIn : t));
     return foldIn && !teams.includes(foldIn) ? [...teams, foldIn] : teams;
   }, [league, foldIn]);
-  // The picker leaves out teams known to have left, except the one on screen.
-  const groups = useMemo(
-    () => splitTeams(leagueTeams.filter((t) => t.id === selectedTeamId || !league || !hasLeft(t, league.id, live))),
-    [leagueTeams, selectedTeamId, league, live],
-  );
+  // The picker offers who plays here as best known, and always the team on screen.
+  const groups = useMemo(() => splitTeams(row && !here.some((t) => t.id === row.id) ? [...here, row] : here), [here, row]);
 
   const header = (
     <div className={s["title-row"]}>
