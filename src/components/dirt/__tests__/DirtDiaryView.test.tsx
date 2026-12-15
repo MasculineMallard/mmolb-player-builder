@@ -276,12 +276,11 @@ describe("DirtDiaryView", () => {
     search.value = `team=${PUEBLO}`;
     render(<DirtDiaryView />);
     const leagueSelect = screen.getByLabelText("Select league");
-    const teamSelect = screen.getByLabelText("Select team ballpark");
-    if (!(leagueSelect instanceof HTMLSelectElement) || !(teamSelect instanceof HTMLSelectElement)) {
-      throw new Error("pickers should be selects");
-    }
-    const options = () => [...teamSelect.options].map((o) => o.value);
+    if (!(leagueSelect instanceof HTMLSelectElement)) throw new Error("league picker should be a select");
     await waitFor(() => expect(leagueSelect.value).toBe(CLOVER));
+    const teamSelect = screen.getByLabelText("Select team ballpark");
+    if (!(teamSelect instanceof HTMLSelectElement)) throw new Error("team picker should be a select");
+    const options = () => [...teamSelect.options].map((o) => o.value);
 
     fireEvent.change(teamSelect, { target: { value: clover[0].id } });
     await waitFor(() => expect(window.location.search).toBe(`?league=${CLOVER}&team=${clover[0].id}`));
@@ -401,6 +400,17 @@ describe("DirtDiaryView", () => {
     }
     expect(leagueSelect.value).toBe(CRICKET);
     expect(teamSelect.value).toBe(PUEBLO);
+
+    // Picking another Cricket park keeps Pueblo listed and counted where the list has it.
+    const span = within(row).getByTitle("League min / avg / max").textContent;
+    const other = cricket.find((t) => t.id !== PUEBLO && t.config);
+    if (!other?.ballparkName) throw new Error("fixture needs a second named, customized Cricket park");
+    fireEvent.change(teamSelect, { target: { value: other.id } });
+    await screen.findByRole("heading", { level: 2, name: other.ballparkName });
+    expect([...teamSelect.options].map((o) => o.value)).toContain(PUEBLO);
+    expect(teamSelect.querySelector("optgroup")?.getAttribute("label")).toBe(`Customized parks (${cricket.filter((t) => t.config).length})`);
+    const after = screen.getByTestId("range-lighting");
+    await waitFor(() => expect(within(after).getByTitle("League min / avg / max").textContent).toBe(span));
   });
 
   it("reuses a live read for a minute, then reads again, and keeps the last good read if that fails", async () => {

@@ -49,12 +49,13 @@ function splitTeams(teams: BallparkTeam[]): { custom: BallparkTeam[]; def: Ballp
 }
 
 // Who plays in a league as best known: its listed teams (as last read live, if read) less those whose live read puts
-// them elsewhere, plus those whose live read puts them here.
-function teamsIn(league: BallparkLeague, live: Record<string, LiveEntry>): BallparkTeam[] {
+// them in another listed league, plus those whose live read puts them here. A live read naming a league that isn't
+// listed can't be placed, so that team stays where the list has it, as listed.
+function teamsIn(league: BallparkLeague, live: Record<string, LiveEntry>, listed: Set<string>): BallparkTeam[] {
   const teams: BallparkTeam[] = [];
   for (const t of league.teams) {
     const e = live[t.id];
-    if (e?.status !== "ready") teams.push(t);
+    if (e?.status !== "ready" || !listed.has(e.team.leagueId)) teams.push(t);
     else if (e.team.leagueId === league.id) teams.push(e.team);
   }
   for (const e of Object.values(live)) {
@@ -120,7 +121,8 @@ export function DirtDiaryView() {
     );
   }, [payload, wantTeam, chosenLeague, picked]);
 
-  const here = useMemo(() => (league ? teamsIn(league, live) : []), [league, live]);
+  const listed = useMemo(() => new Set(payload?.leagues.map((l) => l.id)), [payload]);
+  const here = useMemo(() => (league ? teamsIn(league, live, listed) : []), [league, live, listed]);
   // A team that moved here after the list was read isn't in it yet; its live doc stands in.
   const row = useMemo(
     () =>
@@ -170,11 +172,10 @@ export function DirtDiaryView() {
   }, [selectedTeamId]);
 
   // The league list can be up to 15 minutes old. The picker, ranges and surface counts all take in who plays here as
-  // best known (live reads included), and always the team on screen, so its park sits inside its league's span.
+  // best known (live reads included), which always holds the team on screen, so its park sits inside its league's span.
   const liveTeam = liveEntry?.status === "ready" ? liveEntry.team : null;
   const foldIn = liveTeam && league && liveTeam.leagueId === league.id ? liveTeam : null;
-  const leagueTeams = useMemo(() => (row && !here.some((t) => t.id === row.id) ? [...here, row] : here), [here, row]);
-  const groups = useMemo(() => splitTeams(leagueTeams), [leagueTeams]);
+  const groups = useMemo(() => splitTeams(here), [here]);
 
   const header = (
     <div className={s["title-row"]}>
@@ -243,9 +244,9 @@ export function DirtDiaryView() {
   const park = team?.config ?? payload.probableDefault;
   const teamLabel = isDefault ? "Probable default" : team?.ballparkName || (team ? fullTeamName(team) : "");
   // Other leagues also count by best-known membership, so a moved team is counted once, in its new league.
-  const sum = summarizeParks(leagueTeams);
+  const sum = summarizeParks(here);
   const gameRanges = summarizeParks(
-    payload.leagues.flatMap((l) => (l.id === league.id ? leagueTeams : teamsIn(l, live))),
+    payload.leagues.flatMap((l) => (l.id === league.id ? here : teamsIn(l, live, listed))),
   ).ranges;
 
   return (
