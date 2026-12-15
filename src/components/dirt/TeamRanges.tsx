@@ -3,7 +3,7 @@
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { BASE_PATH } from "@/lib/constants";
-import { minGames, testCutoff, glowCutoff, type Split, type TeamSample } from "@/lib/team-splits";
+import { minGames, testCutoff, glowCutoff, type Split, type TeamSample, type WinLoss } from "@/lib/team-splits";
 import s from "./team-ranges.module.css";
 
 // Keep the page responsive during the 49,999 within-season shuffles.
@@ -88,6 +88,28 @@ function SeasonPicker({ team, years, onChange }: {
         ))}
       </div>
     </details>
+  );
+}
+
+// Home and away won-lost over the selected seasons, from every final MMOLDB has.
+function RecordLine({ team, years }: { team: TeamSample; years: number[] }) {
+  const total = (side: "home" | "away"): WinLoss => years.reduce(
+    (sum, year) => ({ w: sum.w + team.seasons[year].record[side].w, l: sum.l + team.seasons[year].record[side].l }),
+    { w: 0, l: 0 },
+  );
+  const part = (label: string, { w, l }: WinLoss) => (
+    <span>
+      {label} <b aria-hidden="true">{w}–{l}</b><span className="sr-only">{w} wins, {l} losses</span>
+      {w + l > 0 && <small> {(w / (w + l)).toFixed(3).replace(/^0/, "")}</small>}
+    </span>
+  );
+  return (
+    <p className={s.record}>
+      <strong>Record</strong>
+      {part("Home", total("home"))}
+      {part("Away", total("away"))}
+      <span className={s.source}>{years.map(y => "S" + y).join(" + ")} · completed games in MMOLDB</span>
+    </p>
   );
 }
 
@@ -294,6 +316,7 @@ export function TeamRanges({ teamId }: { teamId: string | null }) {
           {team && <SeasonPicker team={team} years={years} onChange={setSelection} />}
         </div>
       </div>
+      {team && <RecordLine team={team} years={years} />}
       <div id="split-help" className={s.explanation} hidden={!help}>
         <p><strong>Expanded</strong> compares chase rate, ground-ball hits, doubles, steal success and how often a runner on first reaches third or scores on a single.</p>
         <p><strong>Home minus away.</strong> The better number is white and the worse one is gray. Yellow dots mean lower at home and blue dots mean higher. Hover over a stat or focus it with Tab for its definition and test result.</p>

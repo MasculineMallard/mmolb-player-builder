@@ -78,7 +78,7 @@ async function load(id: string): Promise<TeamSample> {
 
   const seasons: Record<number, SeasonSample> = {};
   for (const year of [current - 1, current]) {
-    seasons[year] = { home: 0, away: 0, games: [], lastDay: 0, omitted: 0 };
+    seasons[year] = { home: 0, away: 0, games: [], lastDay: 0, omitted: 0, record: { home: { w: 0, l: 0 }, away: { w: 0, l: 0 } } };
   }
   const games = rows.filter(g => g.id !== null);
   const ids = games.filter(g => g.home_score !== null && g.away_score !== null).map(g => g.id);
@@ -90,6 +90,13 @@ async function load(id: string): Promise<TeamSample> {
   // The permutation test expects each season's home games first.
   for (const g of games.sort((a, b) => Number(b.home) - Number(a.home))) {
     const season = seasons[g.season];
+    // The record counts every final, even one whose play-by-play is incomplete; a tie counts neither way.
+    if (g.home_score !== null && g.away_score !== null) {
+      const ours = Number(g.home ? g.home_score : g.away_score), theirs = Number(g.home ? g.away_score : g.home_score);
+      const side = season.record[g.home ? "home" : "away"];
+      if (ours > theirs) side.w++;
+      else if (ours < theirs) side.l++;
+    }
     const host = sides.get(g.id + "h"), visitor = sides.get(g.id + "v");
     if (!host || !visitor || g.home_score === null || g.away_score === null) {
       season.omitted++;

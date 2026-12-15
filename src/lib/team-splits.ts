@@ -1,9 +1,16 @@
+export interface WinLoss {
+  w: number;
+  l: number;
+}
+
 export interface SeasonSample {
   home: number;
   away: number;
   games: number[][];
   lastDay: number;
   omitted: number;
+  /** Every final score, including games left out of the sample for missing play-by-play. */
+  record: { home: WinLoss; away: WinLoss };
 }
 
 export interface TeamSample {
