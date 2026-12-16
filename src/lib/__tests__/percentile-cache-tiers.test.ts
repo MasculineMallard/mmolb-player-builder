@@ -78,6 +78,40 @@ describe("percentile disk cache loader", () => {
     expect(got.source).toBe("live");
     if (got.source !== "live") return;
     expect(got.attributes.PITCHER_ATTR).toEqual(TABLE);
+    expect(got.tiersVersion).toBe(STAT_TIERS_VERSION); // the client checks this stamp
+  });
+});
+
+describe("loadLivePercentiles (client): attribute tables only under the bundle's tiers", () => {
+  function serve(tiersVersion?: string) {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(cacheJson(tiersVersion).replace("{", '{"source":"live",'))));
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the attribute tables when the response's stamp matches", async () => {
+    serve(STAT_TIERS_VERSION);
+    const { loadLivePercentiles } = await import("../evaluator-data");
+    const got = await loadLivePercentiles();
+    expect(got?.attributes?.PITCHER_ATTR).toEqual(TABLE);
+  });
+
+  it("drops the attribute tables but keeps batting/pitching when the stamp differs (tab open across a deploy)", async () => {
+    serve("s17-intuition-4pitch-1");
+    const { loadLivePercentiles } = await import("../evaluator-data");
+    const got = await loadLivePercentiles();
+    expect(got?.batting.OPS).toEqual(TABLE);
+    expect(got?.pitching.ERA).toEqual(TABLE);
+    expect(got?.attributes).toBeUndefined();
+  });
+
+  it("drops the attribute tables when the response has no stamp", async () => {
+    serve();
+    const { loadLivePercentiles } = await import("../evaluator-data");
+    const got = await loadLivePercentiles();
+    expect(got?.attributes).toBeUndefined();
   });
 });
 

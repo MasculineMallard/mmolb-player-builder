@@ -448,7 +448,11 @@ export async function loadLivePercentiles(): Promise<LivePercentileTables | null
     const data = await res.json();
     if (data.source !== "live") return null;
     if (!data.batting || !data.pitching) return null;
-    return { batting: data.batting, pitching: data.pitching, attributes: data.attributes };
+    // Attribute tables are built from the tier rules. A tab opened before a deploy
+    // carries the old rules, so tables stamped with other tiers are dropped and the
+    // attribute score falls back to /0.85.
+    const attributes = data.tiersVersion === STAT_TIERS_VERSION ? data.attributes : undefined;
+    return { batting: data.batting, pitching: data.pitching, attributes };
   } catch (err) {
     console.warn(
       "[percentiles] Live percentile fetch failed, using fallback tables:",

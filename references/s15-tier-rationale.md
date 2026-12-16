@@ -88,6 +88,24 @@ batter tiers:
 ~14% of individual players** toward the newly-valued stats (discipline/insight up, intimidation/
 cunning down). This is the intended effect with a safe blast radius.
 
+**S17 run-value re-tier (2026-12-16).** The same test now also scores two frozen S18 samples
+(`references/s18-calibration-sample*.json`, seeds 999 & 12345, pulled 2026-12-16 with each pitcher's
+pitch-type count) under `s17-intuition-4pitch-1` vs `s17-run-values-1`, overall and per role. The S15
+pair has no pitch counts and the S15 re-tier left pitchers alone, so it could not measure this change.
+
+| | STAR | STRONG | ROSTER | FRINGE | MULCH | verdict churn |
+|---|---|---|---|---|---|---|
+| seed999 old, all | 7.6% | 10.1% | 20.4% | 11.3% | 50.6% | — |
+| seed999 **new**, all | 6.7% | 10.4% | 19.5% | 13.1% | 50.3% | **36.6%** |
+| seed12345 old, all | 7.1% | 10.0% | 19.7% | 13.2% | 50.0% | — |
+| seed12345 **new**, all | 6.8% | 10.3% | 19.7% | 14.5% | 48.7% | **34.2%** |
+
+Overall, every verdict's share moves ≤1.8pp, so the thresholds hold by the same ≤2pp gate. Per role:
+batters' FRINGE share rises 4.3 / 3.9pp (from ROSTER and MULCH alike; the S15 re-tier moved batter
+shares up to 2.3pp), pitchers' shares move ≤2.0pp. Churn is batters 31.7 / 27.7% (S15: 27.7 / 28.9%)
+and pitchers 41.5 / 40.6%, the largest because Velocity leaves T1. A random reshuffle at these shares
+would churn about 61-72%. The test guards ≤2pp overall, ≤5pp per role and 3-50% churn per role.
+
 ### Why thresholds were NOT retuned (deviation from the proposed-diff plan)
 `S15-PASS2-PROPOSED-DIFF.md` planned to retune STAR/STRONG/ROSTER/FRINGE to "preserve the shape,"
 because a preview measured a large upward shift. **That preview used `pass2_distribution_preview.py`,
@@ -110,8 +128,9 @@ high, rather than calibrating thresholds against a stats-sparse early-season sam
 - **Single source:** `src/data/stat-tiers.json` (app + percentile builder + Python CLI).
 - **Cross-engine parity:** `cross-engine-parity.test.ts` + `parity-fixture.json`/`parity-expected.json`
   — TS and Python produce identical ratings; re-check Python with
-  `python sample_eval.py --from-file mmolb-player-builder-next/references/parity-fixture.json`.
+  `python sample_eval.py --from-file mmolb-player-builder-next/references/parity-fixture.json`
+  (its default tiers are origin/main's; add `--tiers <checkout>/src/data/stat-tiers.json` to check a branch).
 - **BoonAdvisor shift bounded:** `boon-golden.test.ts` + `__fixtures__/boon-scores-s15.json`
   pins the intentional boon-ranking change (discipline/insight boons gain weight; intimidation/
   cunning penalties re-price).
-- **Distribution neutrality:** `calibration.test.ts` (±2pp both seeds).
+- **Distribution neutrality:** `calibration.test.ts` (±2pp both seeds; S17 arm also per role).

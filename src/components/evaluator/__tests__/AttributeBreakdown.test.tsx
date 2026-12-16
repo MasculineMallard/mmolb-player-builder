@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { AttributeBreakdown } from "../attribute-breakdown";
 
 afterEach(cleanup);
@@ -56,12 +56,28 @@ describe("AttributeBreakdown S17 run-value tiers", () => {
 });
 
 describe("AttributeBreakdown conditional-tier star", () => {
-  it("stars Intuition only, with its pitch-type rule as the label", () => {
+  const RULE = "Tier depends on pitch types: T2 with 4+ pitch types, T3 below";
+
+  it("stars Intuition only, as a button described by its pitch-type rule", () => {
     render(<AttributeBreakdown stats={STATS} role="pitcher" pitchCount={3} />);
     const stars = screen.getAllByText("★");
     expect(stars).toHaveLength(1);
     expect(stars[0].previousElementSibling?.textContent).toBe("intuition");
-    expect(stars[0].getAttribute("aria-label")).toBe("Tier depends on pitch types: T2 with 4+ pitch types, T3 below");
+    expect(screen.getByRole("button", { name: "intuition tier rule", description: RULE })).toBe(stars[0]);
+  });
+
+  it("shows the rule outside the dimmed row on press and hides it on a second press", () => {
+    render(<AttributeBreakdown stats={STATS} role="pitcher" pitchCount={3} />);
+    const star = screen.getByRole("button", { name: "intuition tier rule" });
+    const rule = screen.getByText(RULE);
+    expect(rule.hidden).toBe(true);
+    expect(star.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(star);
+    expect(rule.hidden).toBe(false);
+    expect(star.getAttribute("aria-expanded")).toBe("true");
+    expect(rule.closest(".opacity-40")).toBeNull();
+    fireEvent.click(star);
+    expect(rule.hidden).toBe(true);
   });
 
   it("shows no star for batters", () => {
