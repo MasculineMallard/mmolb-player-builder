@@ -1,4 +1,4 @@
-import { getStatTiers, ROLE_STATS } from "@/lib/evaluator-data";
+import { conditionalTierNote, getStatTiers, ROLE_STATS } from "@/lib/evaluator-data";
 import { STAT_DISPLAY_MAX } from "@/lib/utils";
 import type { PlayerRole } from "@/lib/evaluator-types";
 
@@ -53,6 +53,7 @@ export function AttributeBreakdown({
           const { tier, color } = tierLabel(stat, tiers);
           const pct = Math.min(100, (value / STAT_DISPLAY_MAX) * 100);
           const isT3 = tier === "T3";
+          const note = conditionalTierNote(role, stat);
 
           return (
             <div key={stat} className={isT3 ? "opacity-40" : ""}>
@@ -65,6 +66,11 @@ export function AttributeBreakdown({
                     {tier}
                   </span>
                   <span className="capitalize">{stat}</span>
+                  {note && (
+                    <span className="text-xs text-yellow-400" title={`Tier depends on pitch types: ${note}`} aria-label={`Tier depends on pitch types: ${note}`}>
+                      ★
+                    </span>
+                  )}
                 </div>
                 <span className="font-mono text-muted-foreground">{value}</span>
               </div>

@@ -203,7 +203,7 @@ describe("recommendPitchingStaff", () => {
   });
 
   it("uses attribute score then player id only for below-floor fallbacks", () => {
-    const highAttr = player("z-high", "SP", { outs: 8, stats: { velocity: 100 } });
+    const highAttr = player("z-high", "SP", { outs: 8, stats: { control: 100 } }); // T1 beats accuracy's T2
     const lowAttr = player("a-low", "SP", { outs: 8, stats: { accuracy: 100 } });
     const result = recommendPitchingStaff([lowAttr, highAttr]);
 

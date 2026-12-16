@@ -135,9 +135,9 @@ describe("scoreBoons conditional Intuition tier (4+ pitch types)", () => {
   it("Elvish (+Intuition) scores its bonus at T3 with 3 pitch types and T2 with 4", () => {
     expect(find(3, "Elvish").bonusTier).toBe("T3");
     expect(find(4, "Elvish").bonusTier).toBe("T2");
-    // gain 300 * 0.25 = 75; loss 100 * 0.10 = 10 at Persuasion T2 (2.0)
-    expect(find(3, "Elvish").score).toBeCloseTo(0.8 * 75 - 2.0 * 10, 9);
-    expect(find(4, "Elvish").score).toBeCloseTo(2.0 * 75 - 2.0 * 10, 9);
+    // gain 300 * 0.25 = 75; loss 100 * 0.10 = 10 at Persuasion T3 (0.8; S17 run values moved it from T2)
+    expect(find(3, "Elvish").score).toBeCloseTo(0.8 * 75 - 0.8 * 10, 9);
+    expect(find(4, "Elvish").score).toBeCloseTo(2.0 * 75 - 0.8 * 10, 9);
   });
 
   it("Spotlight (-Intuition) costs more with 4 pitch types", () => {

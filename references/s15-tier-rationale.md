@@ -53,6 +53,23 @@ at weight-0. All three surfaces now read the same JSON.
 
 **S17 update (2026-12-02).** Intuition is now conditional: **T2 (counts half) for pitchers with 4 or more pitch types, T3 (counts zero) below 4.** Batters have no Intuition. It is realized through `conditional` in `src/data/stat-tiers.json`, so the single source above still holds. This replaces the deferred PR-H. Basis: the S17 patch notes (2026-11-13) raised Intuition's effect 9900%, and a sweep of 3,908 qualified S17 regular-season pitchers (`plans/intuition-tiers/sweep-s17/REPORT.md`) found that for 4-6 pitch pitchers +1 SD Intuition (86 pts) goes with +0.55 pp K% and -0.12 runs per 27 outs (p < .0001, replicated in both halves), versus no effect at 1-2 pitch types and about half at 3. Run value per 100 pts is 0.11 at 4 pitches, 0.13 at 5 and 0.23 at 6, about the same as velocity or stamina and a third of presence. The S15 text above stays as history.
 
+**S17 run-value update (2026-12-16, owner call).** Four moves, from the S17 run values in the draft-score models
+(`mmolb/artifacts/draft-score/`: batters = RE24 runs per 600 PA per +100 points over 3,803 qualified S17 batters,
+`batter-sweep/REPORT.md`; pitchers = runs saved per 27 outs per +100 over 3,908 qualified S17 pitchers, the same data
+as `plans/intuition-tiers/sweep-s17/`):
+
+| Stat | Was | Now | S17 value per +100 | Why |
+|---|---|---|---|---|
+| cunning | T3 | **T1** | 5.1 runs/600 PA, 2nd of 16 batting stats (2.9 at the low end, rising to 6.2 past 300) | The S15 regression saw fewer swings; S17 run value shows it is a core driver, and it gains as it climbs |
+| velocity | T1 | **T2** | 0.17 runs/27 outs, 6th of 12 | The other T1 stats run 0.23 (control) to 0.38 (presence); velocity sits with accuracy (0.18) and deception (0.16) |
+| guts | T2 | **T3** | 0.13 | Lowest of the old T2 set; starters' Stamina+Guts below 350 combined is worth more (draft-score starter rule), not modelled here |
+| persuasion | T2 | **T3** | 0.14 | Second-lowest of the old T2 set |
+
+Stamina stays T2 (0.15). Discipline (3.0) stays T1 although its S17 value sits with the T2 batting stats; that was
+not part of this change. The rating effect is the intended re-pricing; `parity-expected.json`, the boon golden and the
+stat-tier tests were regenerated under the new lists. Intuition keeps its conditional rule and now shows a star in
+the Attributes list.
+
 ## Distribution impact — measured on the REAL app engine (not Python /0.85)
 
 `src/lib/__tests__/calibration.test.ts` scores two FROZEN live samples

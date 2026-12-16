@@ -66,6 +66,12 @@ export function getStatTiers(role: PlayerRole, pitchCount = 0): TierLists {
   return tiers;
 }
 
+/** Plain-language rule for a stat whose tier depends on the pitch count (shown as a star), or null. */
+export function conditionalTierNote(role: PlayerRole, stat: string): string | null {
+  const rule = tiersFile.conditional?.[role]?.[stat];
+  return rule ? `${rule.atOrAbove} with ${rule.minPitchTypes}+ pitch types, ${rule.below} below` : null;
+}
+
 /** All role-relevant stat names (batting or pitching 12). */
 export const ROLE_STATS: Record<PlayerRole, string[]> = {
   batter: [
