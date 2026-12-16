@@ -1,4 +1,7 @@
-import { getStatTiers, ROLE_STATS } from "@/lib/evaluator-data";
+"use client";
+
+import { useId, useState } from "react";
+import { conditionalTierNote, getStatTiers, ROLE_STATS } from "@/lib/evaluator-data";
 import { STAT_DISPLAY_MAX } from "@/lib/utils";
 import type { PlayerRole } from "@/lib/evaluator-types";
 
@@ -18,6 +21,27 @@ function barColor(value: number, tier: string): string {
   return "var(--muted-foreground)"; // gray for T2/T3
 }
 
+/** Star after a stat whose tier depends on pitch count. A button so tap, click or
+ *  keyboard shows the rule under the row; screen readers get it as the description. */
+function TierRuleStar({ stat, note, ruleId, open, onToggle }: {
+  stat: string; note: string; ruleId: string; open: boolean; onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="text-xs text-yellow-400 leading-none rounded-sm focus-visible:outline focus-visible:outline-1 focus-visible:outline-yellow-400"
+      title={`Tier depends on pitch types: ${note}`}
+      aria-label={`${stat} tier rule`}
+      aria-describedby={ruleId}
+      aria-expanded={open}
+      aria-controls={ruleId}
+      onClick={onToggle}
+    >
+      ★
+    </button>
+  );
+}
+
 export function AttributeBreakdown({
   stats,
   role,
@@ -29,6 +53,8 @@ export function AttributeBreakdown({
 }) {
   const roleStats = ROLE_STATS[role];
   const tiers = getStatTiers(role, pitchCount);
+  const idBase = useId();
+  const [openRule, setOpenRule] = useState<string | null>(null);
 
   // Sort: T1 first, then T2, then T3. Within tier, sort by value descending.
   const sorted = [...roleStats].sort((a, b) => {
@@ -53,30 +79,44 @@ export function AttributeBreakdown({
           const { tier, color } = tierLabel(stat, tiers);
           const pct = Math.min(100, (value / STAT_DISPLAY_MAX) * 100);
           const isT3 = tier === "T3";
+          const note = conditionalTierNote(role, stat);
+          const ruleId = `${idBase}-${stat}-rule`;
+          const ruleOpen = openRule === stat;
 
           return (
-            <div key={stat} className={isT3 ? "opacity-40" : ""}>
-              <div className="flex items-center justify-between text-sm">
-                <div className="flex items-center gap-1.5">
-                  <span
-                    className="text-[11px] font-bold w-5 text-center"
-                    style={{ color }}
-                  >
-                    {tier}
-                  </span>
-                  <span className="capitalize">{stat}</span>
+            <div key={stat}>
+              <div className={isT3 ? "opacity-40" : ""}>
+                <div className="flex items-center justify-between text-sm">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className="text-[11px] font-bold w-5 text-center"
+                      style={{ color }}
+                    >
+                      {tier}
+                    </span>
+                    <span className="capitalize">{stat}</span>
+                    {note && (
+                      <TierRuleStar stat={stat} note={note} ruleId={ruleId} open={ruleOpen}
+                        onToggle={() => setOpenRule(ruleOpen ? null : stat)} />
+                    )}
+                  </div>
+                  <span className="font-mono text-muted-foreground">{value}</span>
                 </div>
-                <span className="font-mono text-muted-foreground">{value}</span>
+                <div className="h-[11px] bg-muted/80 rounded-full overflow-hidden mt-0.5">
+                  <div
+                    className="h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${pct}%`,
+                      backgroundColor: barColor(value, tier),
+                    }}
+                  />
+                </div>
               </div>
-              <div className="h-[11px] bg-muted/80 rounded-full overflow-hidden mt-0.5">
-                <div
-                  className="h-full rounded-full transition-all duration-300"
-                  style={{
-                    width: `${pct}%`,
-                    backgroundColor: barColor(value, tier),
-                  }}
-                />
-              </div>
+              {note && (
+                <p id={ruleId} hidden={!ruleOpen} className="text-xs text-muted-foreground mt-0.5 pl-6">
+                  Tier depends on pitch types: {note}
+                </p>
+              )}
             </div>
           );
         })}

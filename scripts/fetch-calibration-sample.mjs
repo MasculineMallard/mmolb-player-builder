@@ -1,16 +1,19 @@
-// One-time (re-runnable) live pull that FREEZES a player sample for threshold
-// calibration. Writes references/s15-calibration-sample.json (seed 999, the
-// calibration set) and references/s15-calibration-sample-seed2.json (seed 12345,
-// the independent validation set). The calibration test reads these FROZEN files
-// so threshold tuning is deterministic and reproducible offline (no network in
-// the test). Re-run only to refresh the frozen sample against live S15 data.
+// Re-runnable live pull that FREEZES a player sample for threshold calibration.
+// Writes references/<SEASON>-calibration-sample.json (seed 999, the calibration
+// set) and references/<SEASON>-calibration-sample-seed2.json (seed 12345, the
+// independent validation set). The calibration test reads these FROZEN files so
+// threshold tuning is deterministic and reproducible offline (no network in the
+// test). The S15 pair (2026-08, no pitch counts) is kept as history; the S18 pair
+// (2026-12-16) adds each pitcher's pitch-type count for the conditional Intuition
+// tier. Set SEASON to the live season before a new pull so old pairs stay frozen.
 //
 //   node scripts/fetch-calibration-sample.mjs
 //
 // Per player we store exactly what the deterministic scorer needs to reproduce
 // the app's four pillars: role, level, position, the base-attribute map (built
-// identically to mmolb-transform.buildBaseStatMap), and the derived stat line
-// (built identically to percentile-builder). No PII beyond in-game ids.
+// identically to mmolb-transform.buildBaseStatMap), the pitch-type count (as
+// evaluator-data.pitchTypeCount counts it), and the derived stat line (built
+// identically to percentile-builder). No PII beyond in-game ids.
 
 import { writeFileSync, mkdirSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -20,9 +23,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const REF_DIR = join(__dirname, "..", "references");
 
 const SAMPLE_TEAMS = 14;
+const SEASON = "s18";
 const SEEDS = [
-  { seed: 999, out: "s15-calibration-sample.json" },
-  { seed: 12345, out: "s15-calibration-sample-seed2.json" },
+  { seed: 999, out: `${SEASON}-calibration-sample.json` },
+  { seed: 12345, out: `${SEASON}-calibration-sample-seed2.json` },
 ];
 const PITCHER_POSITIONS = new Set(["SP", "RP", "CL", "P"]);
 // Table-inclusion bars (match percentile-builder). Scoring bar (hasStats) is lower.
@@ -172,7 +176,9 @@ async function buildSample(seed) {
     const attrs = buildBaseStatMap(raw);
     if (Object.keys(attrs).length === 0) return null;
     const { line, qualifies } = buildStatLine(extractStatBlock(raw), isPitcher);
-    return { role, level: raw.Level ?? 1, position, attrs, statline: line, qualifies };
+    // Distinct pitch types, case-insensitive (evaluator-data.pitchTypeCount).
+    const pitchCount = isPitcher ? new Set((raw.PitchTypes ?? []).map((p) => String(p).toLowerCase())).size : 0;
+    return { role, level: raw.Level ?? 1, position, attrs, pitchCount, statline: line, qualifies };
   });
   return records;
 }
@@ -182,7 +188,7 @@ for (const { seed, out } of SEEDS) {
   console.error(`Fetching calibration sample (seed ${seed})...`);
   const records = await buildSample(seed);
   const path = join(REF_DIR, out);
-  writeFileSync(path, JSON.stringify({ seed, sampledAt_note: "S15 live pull; frozen for calibration", count: records.length, players: records }, null, 0) + "\n");
+  writeFileSync(path, JSON.stringify({ seed, sampledAt_note: `${SEASON.toUpperCase()} live pull ${new Date().toISOString().slice(0, 10)}; frozen for calibration`, count: records.length, players: records }, null, 0) + "\n");
   const b = records.filter((r) => r.role === "batter").length;
   console.error(`  wrote ${records.length} players (${b} batter / ${records.length - b} pitcher) -> references/${out}`);
 }

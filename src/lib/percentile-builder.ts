@@ -410,6 +410,7 @@ export function getCachedPercentiles(): {
   attributes: Record<string, PercentileEntry[]>;
   computedAt: string;
   playerCount: { batters: number; pitchers: number; attrSampled: number };
+  tiersVersion?: string;
   source: "live";
 } | { source: "none"; lastError: string | null } {
   // Pull in another instance's refresh from disk (TTL-guarded to bound disk reads).

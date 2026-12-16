@@ -66,6 +66,12 @@ export function getStatTiers(role: PlayerRole, pitchCount = 0): TierLists {
   return tiers;
 }
 
+/** Plain-language rule for a stat whose tier depends on the pitch count (shown as a star), or null. */
+export function conditionalTierNote(role: PlayerRole, stat: string): string | null {
+  const rule = tiersFile.conditional?.[role]?.[stat];
+  return rule ? `${rule.atOrAbove} with ${rule.minPitchTypes}+ pitch types, ${rule.below} below` : null;
+}
+
 /** All role-relevant stat names (batting or pitching 12). */
 export const ROLE_STATS: Record<PlayerRole, string[]> = {
   batter: [
@@ -442,7 +448,11 @@ export async function loadLivePercentiles(): Promise<LivePercentileTables | null
     const data = await res.json();
     if (data.source !== "live") return null;
     if (!data.batting || !data.pitching) return null;
-    return { batting: data.batting, pitching: data.pitching, attributes: data.attributes };
+    // Attribute tables are built from the tier rules. A tab opened before a deploy
+    // carries the old rules, so tables stamped with other tiers are dropped and the
+    // attribute score falls back to /0.85.
+    const attributes = data.tiersVersion === STAT_TIERS_VERSION ? data.attributes : undefined;
+    return { batting: data.batting, pitching: data.pitching, attributes };
   } catch (err) {
     console.warn(
       "[percentiles] Live percentile fetch failed, using fallback tables:",

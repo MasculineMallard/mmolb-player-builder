@@ -37,8 +37,8 @@
       "bonusStat": "performance",
       "bonusTier": "T1",
       "penaltyStat": "cunning",
-      "penaltyTier": "T3",
-      "score": 146
+      "penaltyTier": "T1",
+      "score": 135
     },
     {
       "boonName": "Sweet Tooth",
@@ -49,39 +49,23 @@
       "score": 133.5
     },
     {
-      "boonName": "Eagle-eye",
-      "bonusStat": "aiming",
-      "bonusTier": "T1",
-      "penaltyStat": "cunning",
-      "penaltyTier": "T3",
-      "score": 131
-    },
-    {
       "boonName": "Deadeye",
       "bonusStat": "aiming",
       "bonusTier": "T1",
       "penaltyStat": "determination",
       "penaltyTier": "T2",
       "score": 121
+    },
+    {
+      "boonName": "Eagle-eye",
+      "bonusStat": "aiming",
+      "bonusTier": "T1",
+      "penaltyStat": "cunning",
+      "penaltyTier": "T1",
+      "score": 120
     }
   ],
   "pitcher": [
-    {
-      "boonName": "Cyclist",
-      "bonusStat": "velocity",
-      "bonusTier": "T1",
-      "penaltyStat": "deception",
-      "penaltyTier": "T2",
-      "score": 203
-    },
-    {
-      "boonName": "Meteor",
-      "bonusStat": "velocity",
-      "bonusTier": "T1",
-      "penaltyStat": "accuracy",
-      "penaltyTier": "T2",
-      "score": 199
-    },
     {
       "boonName": "Clockwork",
       "bonusStat": "control",
@@ -99,28 +83,12 @@
       "score": 161.5
     },
     {
-      "boonName": "Afterburner",
-      "bonusStat": "velocity",
-      "bonusTier": "T1",
-      "penaltyStat": "stuff",
-      "penaltyTier": "T1",
-      "score": 159
-    },
-    {
-      "boonName": "Stormrider",
-      "bonusStat": "velocity",
-      "bonusTier": "T1",
-      "penaltyStat": "control",
-      "penaltyTier": "T1",
-      "score": 150
-    },
-    {
       "boonName": "Venomous",
       "bonusStat": "stuff",
       "bonusTier": "T1",
       "penaltyStat": "persuasion",
-      "penaltyTier": "T2",
-      "score": 147
+      "penaltyTier": "T3",
+      "score": 157.8
     },
     {
       "boonName": "Hextouch",
@@ -129,6 +97,38 @@
       "penaltyStat": "stamina",
       "penaltyTier": "T2",
       "score": 145
+    },
+    {
+      "boonName": "Shopper",
+      "bonusStat": "rotation",
+      "bonusTier": "T1",
+      "penaltyStat": "persuasion",
+      "penaltyTier": "T3",
+      "score": 142.8
+    },
+    {
+      "boonName": "Angelic",
+      "bonusStat": "control",
+      "bonusTier": "T1",
+      "penaltyStat": "presence",
+      "penaltyTier": "T1",
+      "score": 142.5
+    },
+    {
+      "boonName": "Geometry Expert",
+      "bonusStat": "rotation",
+      "bonusTier": "T1",
+      "penaltyStat": "stamina",
+      "penaltyTier": "T2",
+      "score": 130
+    },
+    {
+      "boonName": "Cyclist",
+      "bonusStat": "velocity",
+      "bonusTier": "T2",
+      "penaltyStat": "deception",
+      "penaltyTier": "T2",
+      "score": 128
     }
   ]
 }

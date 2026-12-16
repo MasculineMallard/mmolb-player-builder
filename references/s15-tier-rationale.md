@@ -53,6 +53,23 @@ at weight-0. All three surfaces now read the same JSON.
 
 **S17 update (2026-12-02).** Intuition is now conditional: **T2 (counts half) for pitchers with 4 or more pitch types, T3 (counts zero) below 4.** Batters have no Intuition. It is realized through `conditional` in `src/data/stat-tiers.json`, so the single source above still holds. This replaces the deferred PR-H. Basis: the S17 patch notes (2026-11-13) raised Intuition's effect 9900%, and a sweep of 3,908 qualified S17 regular-season pitchers (`plans/intuition-tiers/sweep-s17/REPORT.md`) found that for 4-6 pitch pitchers +1 SD Intuition (86 pts) goes with +0.55 pp K% and -0.12 runs per 27 outs (p < .0001, replicated in both halves), versus no effect at 1-2 pitch types and about half at 3. Run value per 100 pts is 0.11 at 4 pitches, 0.13 at 5 and 0.23 at 6, about the same as velocity or stamina and a third of presence. The S15 text above stays as history.
 
+**S17 run-value update (2026-12-16, owner call).** Four moves, from the S17 run values in the draft-score models
+(`mmolb/artifacts/draft-score/`: batters = RE24 runs per 600 PA per +100 points over 3,803 qualified S17 batters,
+`batter-sweep/REPORT.md`; pitchers = runs saved per 27 outs per +100 over 3,908 qualified S17 pitchers, the same data
+as `plans/intuition-tiers/sweep-s17/`):
+
+| Stat | Was | Now | S17 value per +100 | Why |
+|---|---|---|---|---|
+| cunning | T3 | **T1** | 5.1 runs/600 PA, 2nd of 16 batting stats (2.9 at the low end, rising to 6.2 past 300) | The S15 regression saw fewer swings; S17 run value shows it is a core driver, and it gains as it climbs |
+| velocity | T1 | **T2** | 0.17 runs/27 outs, 6th of 12 | The other T1 stats run 0.23 (control) to 0.38 (presence); velocity sits with accuracy (0.18) and deception (0.16) |
+| guts | T2 | **T3** | 0.13 | Lowest of the old T2 set; starters' Stamina+Guts below 350 combined is worth more (draft-score starter rule), not modelled here |
+| persuasion | T2 | **T3** | 0.14 | Second-lowest of the old T2 set |
+
+Stamina stays T2 (0.15). Discipline (3.0) stays T1 although its S17 value sits with the T2 batting stats; that was
+not part of this change. The rating effect is the intended re-pricing; `parity-expected.json`, the boon golden and the
+stat-tier tests were regenerated under the new lists. Intuition keeps its conditional rule and now shows a star in
+the Attributes list.
+
 ## Distribution impact — measured on the REAL app engine (not Python /0.85)
 
 `src/lib/__tests__/calibration.test.ts` scores two FROZEN live samples
@@ -70,6 +87,24 @@ batter tiers:
 **The S15 tier change moves every tier's marginal by ≤1.3pp on both seeds, while reshuffling
 ~14% of individual players** toward the newly-valued stats (discipline/insight up, intimidation/
 cunning down). This is the intended effect with a safe blast radius.
+
+**S17 run-value re-tier (2026-12-16).** The same test now also scores two frozen S18 samples
+(`references/s18-calibration-sample*.json`, seeds 999 & 12345, pulled 2026-12-16 with each pitcher's
+pitch-type count) under `s17-intuition-4pitch-1` vs `s17-run-values-1`, overall and per role. The S15
+pair has no pitch counts and the S15 re-tier left pitchers alone, so it could not measure this change.
+
+| | STAR | STRONG | ROSTER | FRINGE | MULCH | verdict churn |
+|---|---|---|---|---|---|---|
+| seed999 old, all | 7.6% | 10.1% | 20.4% | 11.3% | 50.6% | — |
+| seed999 **new**, all | 6.7% | 10.4% | 19.5% | 13.1% | 50.3% | **36.6%** |
+| seed12345 old, all | 7.1% | 10.0% | 19.7% | 13.2% | 50.0% | — |
+| seed12345 **new**, all | 6.8% | 10.3% | 19.7% | 14.5% | 48.7% | **34.2%** |
+
+Overall, every verdict's share moves ≤1.8pp, so the thresholds hold by the same ≤2pp gate. Per role:
+batters' FRINGE share rises 4.3 / 3.9pp (from ROSTER and MULCH alike; the S15 re-tier moved batter
+shares up to 2.3pp), pitchers' shares move ≤2.0pp. Churn is batters 31.7 / 27.7% (S15: 27.7 / 28.9%)
+and pitchers 41.5 / 40.6%, the largest because Velocity leaves T1. A random reshuffle at these shares
+would churn about 61-72%. The test guards ≤2pp overall, ≤5pp per role and 3-50% churn per role.
 
 ### Why thresholds were NOT retuned (deviation from the proposed-diff plan)
 `S15-PASS2-PROPOSED-DIFF.md` planned to retune STAR/STRONG/ROSTER/FRINGE to "preserve the shape,"
@@ -93,8 +128,9 @@ high, rather than calibrating thresholds against a stats-sparse early-season sam
 - **Single source:** `src/data/stat-tiers.json` (app + percentile builder + Python CLI).
 - **Cross-engine parity:** `cross-engine-parity.test.ts` + `parity-fixture.json`/`parity-expected.json`
   — TS and Python produce identical ratings; re-check Python with
-  `python sample_eval.py --from-file mmolb-player-builder-next/references/parity-fixture.json`.
+  `python sample_eval.py --from-file mmolb-player-builder-next/references/parity-fixture.json`
+  (its default tiers are origin/main's; add `--tiers <checkout>/src/data/stat-tiers.json` to check a branch).
 - **BoonAdvisor shift bounded:** `boon-golden.test.ts` + `__fixtures__/boon-scores-s15.json`
   pins the intentional boon-ranking change (discipline/insight boons gain weight; intimidation/
   cunning penalties re-price).
-- **Distribution neutrality:** `calibration.test.ts` (±2pp both seeds).
+- **Distribution neutrality:** `calibration.test.ts` (±2pp both seeds; S17 arm also per role).

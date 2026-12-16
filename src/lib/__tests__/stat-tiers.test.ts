@@ -18,7 +18,8 @@ const pitches = (n: number): PitchData[] =>
   ["ff", "sl", "ch", "cu", "si", "fc", "kc", "fs", "st"].slice(0, n).map((name) => ({ name, frequency: 0.25 }));
 
 // Same stats as the parity fixture's pitcher_3pitch / pitcher_4pitch pair.
-// T1 sum 830, T2 sum 500, intuition 300, defiance 70, total 1700.
+// S17 run-value tiers (2026-12-16): T1 sum 630 (control, rotation, stuff, presence), T2 sum 530 (velocity,
+// accuracy, deception, stamina), T3 guts 80 + persuasion 90 + defiance 70 = 240, intuition 300, total 1700.
 const PITCHER_STATS: Record<string, number> = {
   velocity: 200, control: 180, rotation: 160, stuff: 150, presence: 140,
   accuracy: 120, deception: 100, persuasion: 90, guts: 80, stamina: 110,
@@ -34,7 +35,7 @@ function pitcher(pitchList: PitchData[] | undefined): PlayerData {
 
 describe("stat-tiers.json conditional rule", () => {
   it("exposes the version stamp and the shared 4-pitch cutoff", () => {
-    expect(STAT_TIERS_VERSION).toBe("s17-intuition-4pitch-1");
+    expect(STAT_TIERS_VERSION).toBe("s17-run-values-1");
     expect(INTUITION_MIN_PITCH_TYPES).toBe(4);
   });
 
@@ -62,7 +63,7 @@ describe("getStatTiers", () => {
     expect(t.T1).not.toContain("intuition");
     expect(sorted(t.T1)).toEqual(sorted(STAT_TIERS.pitcher.T1));
     expect(sorted(t.T2)).toEqual(sorted([...STAT_TIERS.pitcher.T2, "intuition"]));
-    expect(t.T3).toEqual(["defiance"]);
+    expect(sorted(t.T3)).toEqual(sorted(["guts", "persuasion", "defiance"]));
   });
 
   it("keeps Defiance in T3 at every pitch count", () => {
@@ -106,13 +107,13 @@ describe("pitchTypeCount", () => {
 
 describe("computeAttributeRatio at the 3/4 pitch-type boundary", () => {
   it("counts Intuition at zero with 3 pitch types", () => {
-    // (830 + 0.5 * 500) / 1700
-    expect(computeAttributeRatio(PITCHER_STATS, "pitcher", 3)).toBeCloseTo(1080 / 1700, 12);
+    // (630 + 0.5 * 530) / 1700
+    expect(computeAttributeRatio(PITCHER_STATS, "pitcher", 3)).toBeCloseTo(895 / 1700, 12);
   });
 
   it("counts Intuition at half with 4 pitch types", () => {
-    // (830 + 0.5 * (500 + 300)) / 1700
-    expect(computeAttributeRatio(PITCHER_STATS, "pitcher", 4)).toBeCloseTo(1230 / 1700, 12);
+    // (630 + 0.5 * (530 + 300)) / 1700
+    expect(computeAttributeRatio(PITCHER_STATS, "pitcher", 4)).toBeCloseTo(1045 / 1700, 12);
   });
 
   it("defaults to the old behaviour (0 pitch types)", () => {
@@ -124,12 +125,12 @@ describe("computeAttributeScore reads player.pitches", () => {
   it("treats undefined pitches as 0 pitch types", () => {
     const noPitches = computeAttributeScore(pitcher(undefined), "pitcher");
     expect(noPitches).toBe(computeAttributeScore(pitcher([]), "pitcher"));
-    expect(noPitches).toBe(75); // round(1080 / 1700 / 0.85 * 100)
+    expect(noPitches).toBe(62); // round(895 / 1700 / 0.85 * 100)
   });
 
   it("scores the same stats higher with 4 pitch types than with 3", () => {
-    expect(computeAttributeScore(pitcher(pitches(3)), "pitcher")).toBe(75);
-    expect(computeAttributeScore(pitcher(pitches(4)), "pitcher")).toBe(85); // round(1230 / 1700 / 0.85 * 100)
+    expect(computeAttributeScore(pitcher(pitches(3)), "pitcher")).toBe(62);
+    expect(computeAttributeScore(pitcher(pitches(4)), "pitcher")).toBe(72); // round(1045 / 1700 / 0.85 * 100)
   });
 });
 
@@ -140,12 +141,12 @@ describe("attribute reasoning Distribution line", () => {
   }
 
   it("counts Intuition as T3 with 3 pitch types", () => {
-    // T1 830/1700 = 49%, T2 500/1700 = 29%, T3 370/1700 = 22%
-    expect(distribution(pitches(3))).toBe("Distribution: 49% T1, 29% T2, 22% T3");
+    // T1 630/1700 = 37%, T2 530/1700 = 31%, T3 540/1700 = 32%
+    expect(distribution(pitches(3))).toBe("Distribution: 37% T1, 31% T2, 32% T3");
   });
 
   it("counts Intuition as T2 with 4 pitch types", () => {
-    // T1 830/1700 = 49%, T2 800/1700 = 47%, T3 70/1700 = 4%
-    expect(distribution(pitches(4))).toBe("Distribution: 49% T1, 47% T2, 4% T3");
+    // T1 630/1700 = 37%, T2 830/1700 = 49%, T3 240/1700 = 14%
+    expect(distribution(pitches(4))).toBe("Distribution: 37% T1, 49% T2, 14% T3");
   });
 });
