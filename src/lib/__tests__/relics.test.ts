@@ -20,14 +20,15 @@ describe("relic lookup", () => {
   });
 
   it("has an icon file for every relic", () => {
-    for (const { icon } of Object.values(RELICS)) {
-      expect(existsSync(`public${icon.replace(/^\/pop/, "")}`), icon).toBe(true);
+    for (const icon of [RELIC_FALLBACK_ICON, ...Object.values(RELICS).map((r) => r.icon)]) {
+      expect(icon.startsWith("/pop/images/"), icon).toBe(true);
+      expect(existsSync(`public${icon.slice("/pop".length)}`), icon).toBe(true);
     }
   });
 
   it("lists the Blizzard relics by name, with no effect until the game text is known", () => {
-    expect(RELICS["lesser-snowbound"]).toMatchObject({ tier: "Lesser", name: "Lesser Snowbound Relic", effect: null });
-    expect(RELICS["greater-packed"]).toMatchObject({ tier: "Greater", name: "Greater Packed Relic", effect: null });
+    expect(RELICS["lesser-snowbound"]).toMatchObject({ tier: "Lesser", name: "Lesser Snowbound Relic", icon: "/pop/images/dirt/relics/snowbound.png", effect: null });
+    expect(RELICS["greater-packed"]).toMatchObject({ tier: "Greater", name: "Greater Packed Relic", icon: "/pop/images/dirt/relics/packed.png", effect: null });
   });
 });
 

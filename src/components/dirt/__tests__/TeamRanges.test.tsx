@@ -98,6 +98,55 @@ it("checks fresh data per team, preserves a comparison across parks and defaults
   expect(fetcher).toHaveBeenCalledTimes(3);
 });
 
+it("marks only seasons before the rebalance as historical and follows the default into a new season", async () => {
+  const at = (id: string, year: number) => {
+    const data = team(id, year);
+    const last = data.seasons[year - 1];
+    data.seasons[year - 1] = { ...last, home: 2, games: [last.games[0], ...last.games] };
+    return data;
+  };
+  vi.stubGlobal("Worker", TestWorker);
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json(at("first", 19)))
+    .mockResolvedValueOnce(Response.json(at("second", 20)))
+    .mockResolvedValueOnce(Response.json(at("third", 19)))
+    .mockResolvedValueOnce(Response.json(at("fourth", 20))));
+  const view = render(<TeamRanges teamId="first" />);
+  const picker = (label: string) => screen.findByLabelText(label, { selector: "summary" });
+  const box = (year: number) => screen.getByLabelText<HTMLInputElement>(new RegExp("Season " + year), { selector: "input" });
+  const note = () => screen.queryByText("Historical data.");
+  fireEvent.click(await picker("Season 19"));
+  expect(box(19).disabled).toBe(true);
+  expect(screen.getByText("1 home · 1 away")).toBeTruthy();
+
+  // Peek at Season 18, then put it back: the note goes, and the next season is picked up.
+  fireEvent.click(box(18));
+  expect(await picker("Seasons 18 and 19")).toBeTruthy();
+  expect(screen.getByText("3 home · 2 away")).toBeTruthy();
+  expect(document.getElementById(box(18).getAttribute("aria-describedby") ?? "")?.textContent).toContain("Historical data.");
+  fireEvent.click(box(18));
+  expect(note()).toBeNull();
+  view.rerender(<TeamRanges teamId="second" />);
+  expect(await picker("Seasons 19 and 20")).toBeTruthy();
+  expect(screen.queryByText(/historical/)).toBeNull();
+  fireEvent.click(box(20));
+  expect(await picker("Season 19")).toBeTruthy();
+  expect(note()).toBeNull();
+  fireEvent.click(box(20));
+
+  // Season 18 on its own shows its own numbers; once the server drops it, the default takes over.
+  view.rerender(<TeamRanges teamId="third" />);
+  await picker("Season 19");
+  fireEvent.click(box(18));
+  fireEvent.click(box(19));
+  expect(await picker("Season 18")).toBeTruthy();
+  expect(screen.getByText("2 home · 1 away")).toBeTruthy();
+  expect(note()).toBeTruthy();
+  view.rerender(<TeamRanges teamId="fourth" />);
+  expect(await picker("Seasons 19 and 20")).toBeTruthy();
+  expect(note()).toBeNull();
+});
+
 it("shows the home and away record for the selected seasons, with win percentages", async () => {
   // The Badgers' MMOLDB finals on 2026-12-15 (48-55 home, 43-61 away over two seasons), numbered
   // S19 and S20 so both are in the default.

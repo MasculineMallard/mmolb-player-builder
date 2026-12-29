@@ -8,6 +8,7 @@ import s from "./team-ranges.module.css";
 
 // Season 19 cut the effect of lighting and rebalanced playing surfaces, so earlier seasons are history, not the default.
 const REBALANCE_SEASON = 19;
+const defaultYears = (team: TeamSample) => [team.currentSeason - 1, team.currentSeason].filter(y => y >= REBALANCE_SEASON);
 
 // Keep the page responsive during the 49,999 within-season shuffles.
 // A switch terminates the previous job before it can publish another team's numbers.
@@ -79,12 +80,13 @@ function SeasonPicker({ team, years, onChange }: {
   }, []);
   return (
     <details className={s.picker} ref={picker}>
-      <summary aria-label={"Seasons " + years.join(" and ")}>{years.map(y => "S" + y).join(" + ")}</summary>
+      <summary aria-label={(years.length === 1 ? "Season " : "Seasons ") + years.join(" and ")}>{years.map(y => "S" + y).join(" + ")}</summary>
       <div className={s.menu}>
         {[team.currentSeason, team.currentSeason - 1].map(year => (
           <label key={year}>
             <input type="checkbox" checked={years.includes(year)}
               disabled={years.length === 1 && years.includes(year)}
+              aria-describedby={year < REBALANCE_SEASON && years.includes(year) ? "split-historical" : undefined}
               onChange={e => onChange(e.target.checked ? [...years, year].sort((a, b) => a - b) : years.filter(y => y !== year))} />
             Season {year} <small>{year < REBALANCE_SEASON && "historical · "}{team.seasons[year].games.length} games</small>
           </label>
@@ -292,7 +294,7 @@ export function TeamRanges({ teamId }: { teamId: string | null }) {
   const years = useMemo(() => {
     if (!team) return [];
     if (selection && selection.every(y => team.seasons[y])) return selection;
-    return [team.currentSeason - 1, team.currentSeason].filter(y => y >= REBALANCE_SEASON);
+    return defaultYears(team);
   }, [team, selection]);
   const { layout, value: comparison } = useComparison(team, years, expanded);
   if (!teamId) return null;
@@ -316,17 +318,19 @@ export function TeamRanges({ teamId }: { teamId: string | null }) {
         <div className={s.controls}>
           <label><input type="checkbox" checked={visitors} onChange={e => showVisitors(e.target.checked)} /> Show visitors</label>
           <button type="button" aria-expanded={help} aria-controls="split-help" onClick={() => setHelp(!help)}>How it works</button>
-          {team && <SeasonPicker team={team} years={years} onChange={setSelection} />}
+          {team && <SeasonPicker team={team} years={years}
+            // Back on the default, follow it again so a new season is picked up.
+            onChange={next => setSelection(next.join() === defaultYears(team).join() ? null : next)} />}
         </div>
       </div>
       {team && <RecordLine team={team} years={years} />}
-      {years.some(y => y < REBALANCE_SEASON) && <p className={s.historical}>
+      {years.some(y => y < REBALANCE_SEASON) && <p id="split-historical" className={s.historical}>
         <strong>Historical data.</strong> Season {REBALANCE_SEASON - 1} was played before Season {REBALANCE_SEASON} reduced the effect of lighting and rebalanced playing surfaces.
       </p>}
       <div id="split-help" className={s.explanation} hidden={!help}>
         <p><strong>Expanded</strong> compares chase rate, ground-ball hits, doubles, steal success and how often a runner on first reaches third or scores on a single.</p>
         <p><strong>Home minus away.</strong> The better number is white and the worse one is gray. Yellow dots mean lower at home and blue dots mean higher. Hover over a stat or focus it with Tab for its definition and test result.</p>
-        <p><strong>Game sample.</strong> On each load we check MMOLDB for completed regular-season games. Recent games may take time to appear. The default starts at Season {REBALANCE_SEASON}, when lighting and playing surfaces were rebalanced. Each rate uses pooled counts. Visitors are the opponents in this team’s home games and do not enter the comparison. PA means plate appearances, BF batters faced and pp percentage points.</p>
+        <p><strong>Game sample.</strong> On each load we check MMOLDB for completed regular-season games. Recent games may take time to appear. By default we include up to the last two seasons, but none before Season {REBALANCE_SEASON}, when lighting and playing surfaces were rebalanced. Each rate uses pooled counts. Visitors are the opponents in this team’s home games and do not enter the comparison. PA means plate appearances, BF batters faced and pp percentage points.</p>
         <p><strong>Chance range.</strong> Each row has its own scale centered at zero. We shuffle whole games within each season, keeping the same number on each side. We test every assignment for a single season of up to 28 games. Larger samples use 49,999 shuffles plus the observed split. Each rate uses only assignments with opportunities on both sides.</p>
         <p><strong>Highlights.</strong> One star marks p ≤ .05. Two stars and a glow mark p ≤ .01. No stars means the difference is inconclusive. Each test needs six games on each side. Some highlights can occur by chance across ten comparisons. Opponents, weather and lineup changes also matter.</p>
       </div>

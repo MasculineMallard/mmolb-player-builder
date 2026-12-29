@@ -319,7 +319,7 @@ describe("DirtDiaryView", () => {
     expect(leagueSelect.value).toBe(CLOVER);
     expect(screen.getByRole("heading", { level: 2, name: "State Fairgrounds" })).toBeTruthy();
     expect(within(screen.getByTestId("range-lighting")).getByTitle("League min / avg / max").textContent).toMatch(/\/90K$/);
-    expect(window.location.search).toBe(`?league=${CLOVER}&team=${PUEBLO}`);
+    await waitFor(() => expect(window.location.search).toBe(`?league=${CLOVER}&team=${PUEBLO}`));
     expect(fetchMock.mock.calls.map(([u]) => u).filter((u) => u.endsWith("/ballpark"))).toEqual([`/pop/api/teams/${PUEBLO}/ballpark`]);
   });
 
