@@ -128,6 +128,8 @@
 .record strong, .record b { color: white; font-weight: 700; }
 .record small { font-size: 11.5px; }
 .record .source { font-size: 11.5px; }
+.historical { padding: 0 16px 8px; color: #b8c3cf; font-size: 12px; }
+.historical strong { color: var(--foreground); }
 .key { gap: 6px 20px; padding: 0 16px 12px; }
 .key strong { color: white; font-weight: 600; }
 .under { --marker: #ffcf32; --flag: #ffdf73; --halo: #ffcc36; --wash: #302b19; }
@@ -250,6 +252,7 @@
   .controls, .key, .title span, .sideTitle span, .thresholds, .note { font-size: 11px; }
   .key { column-gap: 14px; }
   .record { padding-inline: 10px; column-gap: 14px; font-size: 12px; }
+  .historical { padding-inline: 10px; }
   .picker summary { padding-inline: 7px; gap: 6px; }
   .note > span:last-child { min-height: 2lh; }
   .foot { font-size: 12px; }

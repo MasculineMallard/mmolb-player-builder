@@ -6,6 +6,9 @@ import { BASE_PATH } from "@/lib/constants";
 import { minGames, testCutoff, glowCutoff, type Split, type TeamSample, type WinLoss } from "@/lib/team-splits";
 import s from "./team-ranges.module.css";
 
+// Season 19 cut the effect of lighting and rebalanced playing surfaces, so earlier seasons are history, not the default.
+const REBALANCE_SEASON = 19;
+
 // Keep the page responsive during the 49,999 within-season shuffles.
 // A switch terminates the previous job before it can publish another team's numbers.
 function useComparison(team: TeamSample | null | undefined, years: number[], expanded: boolean) {
@@ -57,7 +60,7 @@ function number(split: Split, i: number, value: number | null, diff = false, ext
 function SeasonPicker({ team, years, onChange }: {
   team: TeamSample;
   years: number[];
-  onChange: (selection: number[] | null) => void;
+  onChange: (selection: number[]) => void;
 }) {
   const picker = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -82,8 +85,8 @@ function SeasonPicker({ team, years, onChange }: {
           <label key={year}>
             <input type="checkbox" checked={years.includes(year)}
               disabled={years.length === 1 && years.includes(year)}
-              onChange={e => onChange(e.target.checked ? null : years.filter(y => y !== year))} />
-            Season {year} <small>{team.seasons[year].games.length} games</small>
+              onChange={e => onChange(e.target.checked ? [...years, year].sort((a, b) => a - b) : years.filter(y => y !== year))} />
+            Season {year} <small>{year < REBALANCE_SEASON && "historical · "}{team.seasons[year].games.length} games</small>
           </label>
         ))}
       </div>
@@ -289,7 +292,7 @@ export function TeamRanges({ teamId }: { teamId: string | null }) {
   const years = useMemo(() => {
     if (!team) return [];
     if (selection && selection.every(y => team.seasons[y])) return selection;
-    return [team.currentSeason - 1, team.currentSeason];
+    return [team.currentSeason - 1, team.currentSeason].filter(y => y >= REBALANCE_SEASON);
   }, [team, selection]);
   const { layout, value: comparison } = useComparison(team, years, expanded);
   if (!teamId) return null;
@@ -317,10 +320,13 @@ export function TeamRanges({ teamId }: { teamId: string | null }) {
         </div>
       </div>
       {team && <RecordLine team={team} years={years} />}
+      {years.some(y => y < REBALANCE_SEASON) && <p className={s.historical}>
+        <strong>Historical data.</strong> Season {REBALANCE_SEASON - 1} was played before Season {REBALANCE_SEASON} reduced the effect of lighting and rebalanced playing surfaces.
+      </p>}
       <div id="split-help" className={s.explanation} hidden={!help}>
         <p><strong>Expanded</strong> compares chase rate, ground-ball hits, doubles, steal success and how often a runner on first reaches third or scores on a single.</p>
         <p><strong>Home minus away.</strong> The better number is white and the worse one is gray. Yellow dots mean lower at home and blue dots mean higher. Hover over a stat or focus it with Tab for its definition and test result.</p>
-        <p><strong>Game sample.</strong> On each load we check MMOLDB for completed regular-season games. Recent games may take time to appear. Each rate uses pooled counts. Visitors are the opponents in this team’s home games and do not enter the comparison. PA means plate appearances, BF batters faced and pp percentage points.</p>
+        <p><strong>Game sample.</strong> On each load we check MMOLDB for completed regular-season games. Recent games may take time to appear. The default starts at Season {REBALANCE_SEASON}, when lighting and playing surfaces were rebalanced. Each rate uses pooled counts. Visitors are the opponents in this team’s home games and do not enter the comparison. PA means plate appearances, BF batters faced and pp percentage points.</p>
         <p><strong>Chance range.</strong> Each row has its own scale centered at zero. We shuffle whole games within each season, keeping the same number on each side. We test every assignment for a single season of up to 28 games. Larger samples use 49,999 shuffles plus the observed split. Each rate uses only assignments with opportunities on both sides.</p>
         <p><strong>Highlights.</strong> One star marks p ≤ .05. Two stars and a glow mark p ≤ .01. No stars means the difference is inconclusive. Each test needs six games on each side. Some highlights can occur by chance across ten comparisons. Opponents, weather and lineup changes also matter.</p>
       </div>

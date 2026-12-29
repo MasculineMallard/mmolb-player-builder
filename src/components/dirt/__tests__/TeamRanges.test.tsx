@@ -43,11 +43,11 @@ it("times out a stalled load without AbortSignal.any and cancels the old timer o
 });
 
 it("collapses zero-width bands and only centers a true zero difference", async () => {
-  const data = team("first", 19);
+  const data = team("first", 20);
   const game = (runs: number) => [40, runs, 8, 0, 3, 7, 40, 3, 8, 0, 3, 7, ...Array(18).fill(0)];
-  // Only 2 of 50 choices for the S19 home game produce a nonzero run gap.
-  Object.assign(data.seasons[18], { home: 6, away: 0, games: Array(6).fill(game(3)) });
-  data.seasons[19] = { ...data.seasons[19], home: 1, away: 49, games: [game(4), game(2), ...Array(48).fill(game(3))] };
+  // Only 2 of 50 choices for the S20 home game produce a nonzero run gap.
+  Object.assign(data.seasons[19], { home: 6, away: 0, games: Array(6).fill(game(3)) });
+  data.seasons[20] = { ...data.seasons[20], home: 1, away: 49, games: [game(4), game(2), ...Array(48).fill(game(3))] };
   vi.stubGlobal("Worker", TestWorker);
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(data)));
   const view = render(<TeamRanges teamId="first" />);
@@ -59,7 +59,7 @@ it("collapses zero-width bands and only centers a true zero difference", async (
   expect(track(2).getPropertyValue("--x")).toBe("50%");
 });
 
-it("checks fresh data per team, preserves a comparison across parks and defaults to both seasons after reload", async () => {
+it("checks fresh data per team, preserves a comparison across parks and defaults to Season 19 on after reload", async () => {
   const fetcher = vi.fn()
     .mockResolvedValueOnce(Response.json(team("first", 19)))
     .mockResolvedValueOnce(Response.json(team("second", 19)))
@@ -70,44 +70,52 @@ it("checks fresh data per team, preserves a comparison across parks and defaults
   const view = render(panel("first"));
   const table = () => screen.findByRole("table", { name: "Batting home and away" });
   expect(within(await table()).getByText("R/G")).toBeTruthy();
-  expect(screen.getByText("S18 + S19")).toBeTruthy();
-  expect(screen.getByText("2 home · 2 away")).toBeTruthy();
+  expect(screen.getByText("S19")).toBeTruthy();
+  expect(screen.getByText("1 home · 1 away")).toBeTruthy();
+  expect(screen.queryByText("Historical data.")).toBeNull();
   expect(screen.getByRole("button", { name: "Standard" }).getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(screen.getByRole("button", { name: "Expanded" }));
   expect(within(await table()).getByText("SB%")).toBeTruthy();
-  fireEvent.click(screen.getByText("S18 + S19"));
-  fireEvent.click(screen.getByLabelText(/Season 18/));
-  expect(await screen.findByText("1 home · 1 away")).toBeTruthy();
+  fireEvent.click(screen.getByText("S19"));
+  fireEvent.click(screen.getByLabelText(/Season 18 historical/));
+  expect(await screen.findByText("2 home · 2 away")).toBeTruthy();
+  expect(screen.getByText("S18 + S19")).toBeTruthy();
+  expect(screen.getByText("Historical data.")).toBeTruthy();
   expect(fetcher).toHaveBeenCalledTimes(1);
 
   view.rerender(panel("second"));
   expect(within(await table()).getByText("Chase%")).toBeTruthy();
-  expect(screen.getByText("S19")).toBeTruthy();
+  expect(screen.getByText("S18 + S19")).toBeTruthy();
+  fireEvent.click(screen.getByLabelText(/Season 19/));
+  expect(await screen.findByText("1 home · 1 away")).toBeTruthy();
+  expect(screen.getByText("Historical data.")).toBeTruthy();
   expect(fetcher).toHaveBeenLastCalledWith("/pop/api/teams/second/splits", expect.objectContaining({ cache: "no-store" }));
   view.unmount();
   render(panel("second"));
   expect(within(await table()).getByText("OBP")).toBeTruthy();
   expect(screen.getByText("S19 + S20")).toBeTruthy();
+  expect(screen.queryByText("Historical data.")).toBeNull();
   expect(fetcher).toHaveBeenCalledTimes(3);
 });
 
 it("shows the home and away record for the selected seasons, with win percentages", async () => {
-  // The Badgers' MMOLDB finals on 2026-12-15 (S17 + S18 is 48-55 home, 43-61 away).
-  const data = team("badgers", 18);
-  data.seasons[17] = { ...data.seasons[17], record: { home: { w: 26, l: 34 }, away: { w: 23, l: 37 } } };
-  data.seasons[18] = { ...data.seasons[18], record: { home: { w: 22, l: 21 }, away: { w: 20, l: 24 } } };
+  // The Badgers' MMOLDB finals on 2026-12-15 (48-55 home, 43-61 away over two seasons), numbered
+  // S19 and S20 so both are in the default.
+  const data = team("badgers", 20);
+  data.seasons[19] = { ...data.seasons[19], record: { home: { w: 26, l: 34 }, away: { w: 23, l: 37 } } };
+  data.seasons[20] = { ...data.seasons[20], record: { home: { w: 22, l: 21 }, away: { w: 20, l: 24 } } };
   vi.stubGlobal("Worker", TestWorker);
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(data)));
   render(<TeamRanges teamId="badgers" />);
   const line = (await screen.findByText("Record")).closest("p");
   if (!line) throw new Error("the record should be its own line");
   const shows = (...texts: string[]) => texts.forEach(t => expect(within(line).getByText(t)).toBeTruthy());
-  shows("48–55", ".466", "43–61", ".413", "48 wins, 55 losses", "43 wins, 61 losses", "S17 + S18 · completed games in MMOLDB");
+  shows("48–55", ".466", "43–61", ".413", "48 wins, 55 losses", "43 wins, 61 losses", "S19 + S20 · completed games in MMOLDB");
 
-  fireEvent.click(screen.getByText("S17 + S18"));
-  fireEvent.click(screen.getByLabelText(/Season 17/));
+  fireEvent.click(screen.getByText("S19 + S20"));
+  fireEvent.click(screen.getByLabelText(/Season 19/));
   await waitFor(() => expect(within(line).getByText("22–21")).toBeTruthy());
-  shows(".512", "20–24", ".455", "S18 · completed games in MMOLDB");
+  shows(".512", "20–24", ".455", "S20 · completed games in MMOLDB");
 });
 
 it("keeps the table space during tab and season changes without exposing outdated results", async () => {
@@ -134,11 +142,11 @@ it("keeps the table space during tab and season changes without exposing outdate
   expectPending();
   await finish();
   expect(within(table).getByText("SB%")).toBeTruthy();
-  fireEvent.click(screen.getByText("S18 + S19"));
+  fireEvent.click(screen.getByText("S19"));
   fireEvent.click(screen.getByLabelText(/Season 18/));
   expectPending();
   await finish();
-  expect(screen.getByText("1 home · 1 away")).toBeTruthy();
+  expect(screen.getByText("2 home · 2 away")).toBeTruthy();
   expect(screen.getByRole("table", { name: "Batting home and away" })).toBe(table);
 });
 
@@ -148,8 +156,11 @@ it("keeps the comparison layout when the selected season has no usable games", a
   vi.stubGlobal("Worker", TestWorker);
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(data)));
   render(<TeamRanges teamId="first" />);
+  // A season that just started: nothing in the default, so add last season, then drop it again.
+  await screen.findByText(/No complete home and away sample/);
+  fireEvent.click(screen.getByText("S19"));
+  fireEvent.click(screen.getByLabelText(/Season 18/));
   const table = await screen.findByRole("table", { name: "Pitching home and away" });
-  fireEvent.click(screen.getByText("S18 + S19"));
   fireEvent.click(screen.getByLabelText(/Season 18/));
   await screen.findByText(/No complete home and away sample/);
   expect(table.isConnected).toBe(true);
@@ -164,7 +175,7 @@ it("keeps the comparison layout when the selected season has no usable games", a
 
 it("does not render a stale result after switching to a team without data", async () => {
   vi.stubGlobal("Worker", TestWorker);
-  const fetcher = vi.fn().mockResolvedValueOnce(Response.json(team("first", 18)))
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json(team("first", 19)))
     .mockResolvedValueOnce(new Response(null, { status: 503 }));
   vi.stubGlobal("fetch", fetcher);
   const view = render(<TeamRanges teamId="first" />);
