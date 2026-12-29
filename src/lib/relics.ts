@@ -3,6 +3,8 @@
  *
  * Greater effects come from the MMOLB wiki (pasted by the owner 2026-12-09). The wiki gives
  * Lesser relics only as a rule (they shift the odds of home weather), so Lesser effects are null.
+ * Season 19 added three Blizzard relics whose text is only in the logged-in game: Packed has no effect
+ * text yet, and the third has not been seen on any park, so it would show as an unlisted id.
  * Icons live in public/images/dirt/relics/<word>.png; a Lesser and Greater relic of the same
  * word share one icon. relic.png is the fallback for ids not listed here.
  */
@@ -22,10 +24,10 @@ export const RELIC_FALLBACK_ICON = `${ICON_DIR}/relic.png`;
 
 const LESSER = [
   "booming", "boring", "covered", "dripping", "engorged", "exciting", "floral", "frosty", "golden",
-  "hazy", "joyful", "obscured", "ordered", "ordinary", "powdery", "shining", "shocking", "submerged",
+  "hazy", "joyful", "obscured", "ordered", "ordinary", "powdery", "shining", "shocking", "snowbound", "submerged",
 ];
 
-const GREATER: Record<string, string> = {
+const GREATER: Record<string, string | null> = {
   covered: "Cloudy Weather has 300% increased effect.",
   hazy: "Fog Weather has 50% increased effect.",
   ordinary: "Mostly Sunny Weather has 300% increased effect.",
@@ -40,6 +42,7 @@ const GREATER: Record<string, string> = {
   incomplete: "Double Plays during Partly Cloudy Weather award 250 Tokens to the pitching Team.",
   moist: "A Walk that scores a Run during Rain Showers awards 200 Tokens to the batting Team.",
   snowball: "A Hit By Pitch that scores a Run during Snow awards 300 Tokens to the batting Team.",
+  packed: null,
   bright: "During Sunny Weather, each Run scored on a Single, Double, or Triple awards 200 Tokens to the batting team.",
   thundrous: "Striking out a Batter during Thunderstorms awards 100 Tokens to the pitching team.",
   floral: "Wither Weather has 100% increased chance to attempt to Wither a Player.",
