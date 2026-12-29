@@ -147,8 +147,8 @@
     {
       "name": "Baker",
       "type": "lesser",
-      "emoji": "",
-      "description": "",
+      "emoji": "🥖",
+      "description": "This Player knows that some things cannot be rushed",
       "bonuses": {
         "Patience": 25
       },
@@ -411,8 +411,8 @@
     {
       "name": "Elusive",
       "type": "lesser",
-      "emoji": "",
-      "description": "",
+      "emoji": "🐁",
+      "description": "This Player is difficult to pin down",
       "bonuses": {
         "Agility": 25
       },
@@ -1071,8 +1071,8 @@
     {
       "name": "Safecracker",
       "type": "lesser",
-      "emoji": "",
-      "description": "",
+      "emoji": "🔐",
+      "description": "This Player has a delicate touch",
       "bonuses": {
         "Dexterity": 25
       },
@@ -1155,8 +1155,8 @@
     {
       "name": "Serene",
       "type": "lesser",
-      "emoji": "",
-      "description": "",
+      "emoji": "🪷",
+      "description": "This Player has found inner peace",
       "bonuses": {
         "Composure": 25
       },
@@ -1191,8 +1191,8 @@
     {
       "name": "Slinger",
       "type": "lesser",
-      "emoji": "",
-      "description": "",
+      "emoji": "🥏",
+      "description": "This Player lets it fly",
       "bonuses": {
         "Arm": 25
       },
