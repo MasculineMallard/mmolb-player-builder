@@ -83,10 +83,10 @@
   box-shadow: 0 6px 18px #0007;
   border-radius: 8px;
 }
-.menu label { padding: 9px 7px; border-radius: 5px; white-space: nowrap; }
+.menu label { padding: 9px 7px; border-radius: 5px; }
 .menu label:hover { background: var(--card); }
 .menu label:has(:disabled), .menu input:disabled { cursor: default; }
-.menu label:has(:disabled):hover { background: transparent; }
+.menu label:has(:disabled):hover { background: transparent; color: inherit; }
 .menu small { font-size: 11px; color: var(--subtle); margin-left: auto; }
 .explanation {
   padding: 12px 16px;
